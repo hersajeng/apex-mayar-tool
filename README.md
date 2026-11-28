@@ -4,12 +4,12 @@ A local product browser with a desktop launcher for macOS and Windows. The brows
 
 ## Aplikasi desktop — untuk tim
 
-Installer ada di folder `dist/` setelah build:
+Unduh installer terbaru dari [GitHub Releases](https://github.com/hersajeng/apex-mayar-tool/releases/latest) (atau dari folder `dist/` setelah build lokal):
 
 | Sistem | File | Cara instal |
 | --- | --- | --- |
-| macOS 13+ Intel / Apple Silicon | `Apex-Mayar-Tools-0.1.0-mac-universal.dmg` | Buka DMG, tarik **Apex Mayar Tools** ke **Applications**, lalu buka dari Applications. |
-| Windows 64-bit (x64) | `Apex-Mayar-Tools-0.1.0-win-x64.exe` | Jalankan installer, pilih lokasi instalasi, lalu buka dari Start Menu atau shortcut desktop. |
+| macOS 13+ Intel / Apple Silicon | `Apex-Mayar-Tools-X.Y.Z-mac-universal.dmg` | Buka DMG, tarik **Apex Mayar Tools** ke **Applications**, lalu buka dari Applications. |
+| Windows 64-bit (x64) | `Apex-Mayar-Tools-X.Y.Z-win-x64.exe` | Jalankan installer, pilih lokasi instalasi, lalu buka dari Start Menu atau shortcut desktop. |
 
 Tim tidak perlu memasang Node.js, mengunduh source code, atau membuat `.env`. Bagikan file installer yang sesuai dan [panduan tim](DESKTOP.md). Internet tetap diperlukan untuk mengambil data Mayar.
 
@@ -44,7 +44,7 @@ npm run test:desktop:packaged # boot aplikasi macOS hasil packaging; tidak mengu
 
 File `package-lock.json` mengunci dependensi. Ikon sudah disertakan; `npm run desktop:icons` meregenerasi ikon dari kode. `npm run test:desktop` memeriksa simpan key terenkripsi, muat ulang pengaturan, bentrok port, Start/Stop, alamat browser, menu tray, tutup-ke-tray, single instance, dan Quit tanpa menghubungi Mayar. Preview tersimpan sebagai `dist/launcher-preview.png`. Uji GUI Windows tetap perlu dijalankan di Windows sebelum rilis luas.
 
-Workflow `.github/workflows/desktop.yml` membangun installer di runner macOS dan Windows ketika dijalankan manual atau melalui tag `desktop-v*`, lalu menyimpan hasil sebagai Actions artifacts. Workflow ini tersedia jika proyek dipasang di repository GitHub; tidak mempublikasikan release otomatis.
+Workflow `.github/workflows/desktop.yml` membangun installer di runner macOS dan Windows. Jika dijalankan manual, hasilnya hanya disimpan sebagai Actions artifacts. Jika dipicu tag `vX.Y.Z`, hasilnya diterbitkan ke GitHub Releases (lihat bagian GitHub Releases di bawah).
 
 Untuk build bertanda tangan, konfigurasi sertifikat melalui mekanisme electron-builder dan override `mac.identity` (yang default-nya `-` untuk build internal). Aktifkan notarization dengan kredensial Apple melalui environment/CI secrets, dan sertifikat Authenticode untuk Windows. Jangan menyimpan kredensial signing dalam source atau installer. Referensi: [code signing electron-builder](https://www.electron.build/code-signing.html), [penyimpanan key Electron](https://www.electronjs.org/docs/latest/api/safe-storage).
 
@@ -196,6 +196,6 @@ Untuk rilis berikutnya:
 
 Workflow manual hanya membuat Actions artifacts, bukan rilis publik. Jangan mengunggah installer ke riwayat Git. Token rilis memakai `github.token` otomatis dengan izin tulis hanya pada job rilis; tidak ada token yang disimpan dalam aplikasi atau source. Repo rilis ini publik agar pengguna bisa memeriksa dan mengunduh tanpa token pribadi.
 
-macOS saat ini menggunakan installer DMG melalui tombol **Unduh installer**. Update otomatis macOS memerlukan Developer ID dan signing yang konsisten; jangan aktifkan sebelum konfigurasi signing siap. Windows menggunakan `electron-updater` dan installer NSIS dengan unduhan/pemasangan atas klik pengguna. Sertifikat penerbit Windows belum dikonfigurasi, sehingga SmartScreen dapat tetap tampil. Paket versi 0.1.0 harus diperbarui sekali lewat installer untuk mendapatkan fitur update.
+macOS memakai updater sendiri (`desktop/mac-installer.js`) karena Squirrel.Mac di `electron-updater` memerlukan Developer ID. Setelah pengguna klik **Unduh update**, aplikasi mengunduh ZIP universal dari rilis, memeriksa ukuran dan SHA-512 terhadap `latest-mac.yml`, mengekstrak dengan `ditto`, lalu memeriksa bundle ID, versi, dan `codesign --verify`. Setelah klik **Pasang & restart**, aplikasi keluar dan helper kecil menukar bundle di Applications (dengan rollback jika gagal), lalu membuka versi baru. Jika aplikasi dijalankan dari DMG, dari App Translocation, atau folder aplikasinya tidak dapat ditulis, launcher kembali ke tombol **Unduh installer** (DMG). Karena itu setiap rilis harus menyertakan ZIP, DMG, dan `latest-mac.yml`. Windows menggunakan `electron-updater` dan installer NSIS dengan unduhan/pemasangan atas klik pengguna. Sertifikat penerbit Windows belum dikonfigurasi, sehingga SmartScreen dapat tetap tampil. Paket versi 0.1.0 harus diperbarui sekali lewat installer untuk mendapatkan fitur update.
 
 `.env*`, `.data`, settings pengguna, sertifikat, log, `node_modules`, dan `dist` tidak boleh masuk Git. Periksa daftar file staged dan lakukan pemeriksaan secret sebelum setiap push. Pengguna memasukkan API key sendiri di launcher; jangan menyertakan key dalam installer.

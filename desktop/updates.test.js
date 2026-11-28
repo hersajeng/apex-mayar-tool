@@ -34,6 +34,40 @@ test('empty releases, offline failures, missing installers and untrusted URLs ha
     assert.throws(()=>updates.installerUrl());
   }
 });
+test('macOS in-app update downloads the ZIP, then installs only after a click', async () => {
+  const base = `${RELEASES_URL}/download/v0.3.0/`;
+  const assets = ['Apex-Mayar-Tools-0.3.0-mac-universal.dmg','Apex-Mayar-Tools-0.3.0-mac-universal.zip','latest-mac.yml'].map(name => ({name,browser_download_url:base+name}));
+  const calls = [];
+  const macInstaller = {
+    blocker: () => '',
+    download: async (update, progress) => { calls.push(['download', update]); progress(50); progress(100); },
+    install: () => calls.push(['install'])
+  };
+  const updates = new DesktopUpdates({version:'0.2.0',packaged:true,platform:'darwin',macInstaller,fetchImpl:async()=>response({tag_name:'v0.3.0',assets})});
+  assert.equal(updates.state.manual,false);
+  await updates.check();
+  assert.equal(updates.state.status,'available');
+  assert.equal(calls.length,0);
+  assert.throws(()=>updates.install(),/belum siap/);
+  await updates.download();
+  assert.deepEqual(calls[0][1],{version:'0.3.0',filename:assets[1].name,zipUrl:base+assets[1].name,manifestUrl:base+'latest-mac.yml'});
+  assert.equal(updates.state.status,'ready');
+  updates.install();
+  assert.deepEqual(calls.at(-1),['install']);
+  assert.equal(updates.state.status,'installing');
+
+  const blocked = new DesktopUpdates({version:'0.2.0',packaged:true,platform:'darwin',macInstaller:{...macInstaller,blocker:()=>'Pindahkan ke Applications.'},fetchImpl:async()=>response({tag_name:'v0.3.0',assets})});
+  await blocked.check();
+  assert.equal(blocked.state.manual,true);
+  assert.match(blocked.state.message,/Applications/);
+  assert.equal(blocked.installerUrl(),assets[0].browser_download_url);
+
+  const failing = new DesktopUpdates({version:'0.2.0',packaged:true,platform:'darwin',macInstaller:{...macInstaller,download:async()=>{throw new Error('Checksum mismatch');}},fetchImpl:async()=>response({tag_name:'v0.3.0',assets})});
+  await failing.check();
+  await failing.download();
+  assert.equal(failing.state.status,'error');
+  assert.doesNotMatch(failing.state.message,/Checksum/);
+});
 test('Windows update flow requires explicit download and preserves a ready update', async () => {
   const updater = new EventEmitter();
   let checks=0, downloads=0;

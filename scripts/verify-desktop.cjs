@@ -6,7 +6,7 @@ const root = path.join(__dirname, '..');
 const files = [
   'app.js', 'config.js', 'index.html', 'notification-retry.js', 'server.js', 'styles.css',
   'desktop/index.html', 'desktop/launcher.css', 'desktop/main.js', 'desktop/preload.js',
-  'desktop/renderer.js', 'desktop/service.js', 'desktop/settings.js', 'desktop/updates.js',
+  'desktop/renderer.js', 'desktop/service.js', 'desktop/settings.js', 'desktop/updates.js', 'desktop/mac-installer.js',
   'desktop/assets/icon.png', 'desktop/assets/trayTemplate.png', 'desktop/assets/trayTemplate@2x.png'
 ];
 const archives = process.argv.slice(2);

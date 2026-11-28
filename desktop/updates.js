@@ -11,15 +11,17 @@ function newer(version, current) {
 }
 
 class DesktopUpdates extends EventEmitter {
-  constructor({ version, packaged, platform = process.platform, updater, fetchImpl = fetch }) {
+  constructor({ version, packaged, platform = process.platform, updater, macInstaller, fetchImpl = fetch }) {
     super();
     this.version = version;
     this.packaged = packaged;
     this.platform = platform;
     this.updater = updater;
     this.fetchImpl = fetchImpl;
-    this.state = { status: 'idle', version: '', progress: 0, message: packaged ? 'Periksa versi terbaru di GitHub.' : 'Pembaruan tersedia pada aplikasi yang sudah diinstal.', manual: platform !== 'win32', packaged };
+    this.macInstaller = platform === 'darwin' ? macInstaller : null;
+    this.state = { status: 'idle', version: '', progress: 0, message: packaged ? 'Periksa versi terbaru di GitHub.' : 'Pembaruan tersedia pada aplikasi yang sudah diinstal.', manual: platform !== 'win32' && !this.macInstaller, packaged };
     this.downloadUrl = null;
+    this.macUpdate = null;
     if (updater) {
       updater.autoDownload = false;
       updater.autoInstallOnAppQuit = false;
@@ -49,12 +51,20 @@ class DesktopUpdates extends EventEmitter {
         const version = String(release.tag_name || '').replace(/^v/, '');
         if (release.draft || release.prerelease || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid release');
         if (!newer(version,this.version)) return this.update({status:'current',message:'Anda memakai versi terbaru.'});
-        const filename = `Apex-Mayar-Tools-${version}-mac-universal.dmg`;
-        const expected = `${RELEASES_URL}/download/v${version}/${filename}`;
-        const asset = release.assets?.find(item => item.name === filename && item.browser_download_url === expected);
-        if (!asset) return this.update({status:'empty',message:'Installer versi terbaru belum tersedia. Coba lagi nanti.'});
-        this.downloadUrl = expected;
-        this.update({status:'available',version,message:`Versi ${version} tersedia. Unduh installer, lalu ganti aplikasi di Applications.`});
+        const base = `${RELEASES_URL}/download/v${version}/`;
+        const published = name => release.assets?.some(item => item.name === name && item.browser_download_url === base + name);
+        const dmg = `Apex-Mayar-Tools-${version}-mac-universal.dmg`;
+        const zip = `Apex-Mayar-Tools-${version}-mac-universal.zip`;
+        this.downloadUrl = published(dmg) ? base + dmg : null;
+        this.macUpdate = null;
+        const blocker = this.macInstaller?.blocker() ?? 'unavailable';
+        if (!blocker && published(zip) && published('latest-mac.yml')) {
+          this.macUpdate = { version, filename: zip, zipUrl: base + zip, manifestUrl: base + 'latest-mac.yml' };
+          return this.update({status:'available',version,manual:false,message:`Versi ${version} tersedia. Klik Unduh update.`});
+        }
+        if (!this.downloadUrl) return this.update({status:'empty',message:'Installer versi terbaru belum tersedia. Coba lagi nanti.'});
+        const hint = this.macInstaller && blocker !== 'unavailable' ? blocker : 'Unduh installer, lalu ganti aplikasi di Applications.';
+        this.update({status:'available',version,manual:true,message:`Versi ${version} tersedia. ${hint}`});
       }
     } catch { this.fail(); }
     return this.state;
@@ -62,8 +72,29 @@ class DesktopUpdates extends EventEmitter {
   async download() {
     if (this.state.manual || this.state.status !== 'available') throw new Error('Periksa pembaruan terlebih dahulu.');
     this.update({status:'downloading',progress:0,message:'Mengunduh pembaruan…'});
-    try { await this.updater.downloadUpdate(); } catch { this.fail(); }
+    try {
+      if (this.macUpdate) {
+        let last = -1;
+        await this.macInstaller.download(this.macUpdate, percent => {
+          const progress = Math.max(0, Math.min(100, Math.floor(percent)));
+          if (progress !== last) { last = progress; this.update({progress}); }
+        });
+        this.update({status:'ready',progress:100,message:'Siap dipasang. Aplikasi akan direstart.'});
+      } else await this.updater.downloadUpdate();
+    } catch { this.fail(); }
     return this.state;
+  }
+  // Hands over to the platform installer; the app must quit right after on macOS.
+  install() {
+    if (this.state.status !== 'ready') throw new Error('Pembaruan belum siap dipasang.');
+    this.update({status:'installing',message:'Memasang pembaruan…'});
+    try {
+      if (this.macUpdate) this.macInstaller.install();
+      else this.updater.quitAndInstall(false, true);
+    } catch (error) {
+      this.update({status:'ready',message:'Siap dipasang. Aplikasi akan direstart.'});
+      throw error;
+    }
   }
   installerUrl() {
     if (this.state.status !== 'available' || !this.downloadUrl) throw new Error('Installer belum tersedia. Periksa pembaruan terlebih dahulu.');

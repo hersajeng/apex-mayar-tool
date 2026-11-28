@@ -97,7 +97,13 @@ else {
   });
 
   app.whenReady().then(async () => {
-    updates = new DesktopUpdates({ version: APP_VERSION, packaged: app.isPackaged, updater: app.isPackaged && process.platform === 'win32' ? require('electron-updater').autoUpdater : null });
+    const packagedOn = platform => app.isPackaged && process.platform === platform;
+    updates = new DesktopUpdates({
+      version: APP_VERSION,
+      packaged: app.isPackaged,
+      updater: packagedOn('win32') ? require('electron-updater').autoUpdater : null,
+      macInstaller: packagedOn('darwin') ? new (require('./mac-installer').MacInstaller)() : null
+    });
     updates.on('change', state => { if (state.status === 'error') quitting = false; refresh(); });
     store = new SettingsStore(app.getPath('userData'), safeStorage);
     try { settings = await store.load(); } catch (error) { settingsError = error.message; }
@@ -138,11 +144,13 @@ else {
     register('update-installer', () => shell.openExternal(updates.installerUrl()), false);
     register('update-releases', () => shell.openExternal(RELEASES_URL), false);
     register('update-install', async () => {
-      if (updates.state.status !== 'ready' || !updates.updater) throw new Error('Pembaruan belum siap dipasang.');
-      updates.update({status:'installing',message:'Memasang pembaruan…'});
+      if (updates.state.status !== 'ready') throw new Error('Pembaruan belum siap dipasang.');
       await service.stop();
       quitting = true;
-      updates.updater.quitAndInstall(false, true);
+      try { updates.install(); }
+      catch (error) { quitting = false; throw error; }
+      // electron-updater quits by itself; the macOS swap helper waits for this process to exit.
+      if (process.platform === 'darwin') { tray?.destroy(); app.quit(); }
     });
     register('open', openWeb);
     register('quit', () => { app.quit(); }, false);

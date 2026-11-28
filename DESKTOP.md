@@ -59,7 +59,7 @@ https://github.com/hersajeng/apex-mayar-tool/releases/latest
 
 Klik **Cek update** di launcher atau **Cek pembaruan…** di menu bar.
 
-- **macOS:** klik **Unduh installer**, tutup Apex, buka DMG, lalu ganti aplikasi di Applications. Build sekarang belum memakai Developer ID, sehingga pemasangan otomatis belum diaktifkan.
-- **Windows:** klik **Unduh update**, tunggu hingga selesai, kemudian **Pasang & restart**. Unduhan dan pemasangan hanya dimulai atas tindakan pengguna.
+- **macOS dan Windows:** klik **Unduh update**, tunggu hingga selesai, kemudian klik **Pasang & restart**. Aplikasi menutup, memasang versi baru, lalu terbuka kembali. Unduhan dan pemasangan hanya dimulai jika Anda mengklik tombolnya.
+- **macOS, jika tombolnya berbunyi Unduh installer:** aplikasi tidak dapat mengganti dirinya sendiri. Penyebabnya biasanya aplikasi dibuka langsung dari DMG atau dari folder Downloads. Pindahkan **Apex Mayar Tools** ke **Applications**, lalu buka dari sana. Pembaruan otomatis akan aktif lagi. Anda juga dapat mengunduh DMG, menutup Apex, lalu mengganti aplikasi di Applications secara manual.
 
 Pengaturan API key disimpan di luar aplikasi, sehingga tidak diganti oleh installer. Versi 0.1.0 belum memiliki fitur cek update: pasang versi 0.2.0 sekali lewat installer GitHub. Sesudah itu gunakan menu pembaruan. Jika belum ada GitHub Release, tombol menampilkan bahwa belum ada rilis yang tersedia.
