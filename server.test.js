@@ -196,7 +196,7 @@ test('HTTP page loads immediately and API routes fetch only requested resources'
   assert.match(html, /product-options|product-search/);
   assert.match(html, /copy-products/);
   assert.match(landing.headers.get('content-security-policy'), /connect-src 'self'/);
-  for (const [route, type] of [['/styles.css', 'text/css'], ['/app.js', 'text/javascript']]) {
+  for (const [route, type] of [['/styles.css', 'text/css'], ['/app.js', 'text/javascript'], ['/tokens.css', 'text/css'], ['/base.css', 'text/css'], ['/icon.png', 'image/png'], ['/fonts/ibm-plex-sans-latin-400-normal.woff2', 'font/woff2']]) {
     const response = await fetch(base + route);
     assert.equal(response.status, 200);
     assert.ok(response.headers.get('content-type').startsWith(type));
@@ -219,4 +219,54 @@ test('HTTP page loads immediately and API routes fetch only requested resources'
   assert.equal((await fetch(base + '/api/products', { method: 'POST' })).status, 405);
   assert.equal(calls.length, 4);
   assert.equal(list.headers.get('cache-control'), 'no-store');
+});
+
+test('change check reads the all-products feed once and names only products with new paid rows', async () => {
+  const requests = [];
+  const now = Date.now();
+  const since = now - 60 * 60 * 1000;
+  const client = createMayarClient({ apiKey: 'test-key', requestGapMs: 0, fetchImpl: async (url) => {
+    requests.push(url);
+    if (url.pathname === '/hl/v2/transactions') return json({ hasMore: false, data: [
+      { id: 'a', status: 'settled', createdAt: now - 1000, paymentLinkId: 'p1' },
+      { id: 'b', status: 'paid', createdAt: now - 2000, paymentLink: { id: 'p2' } },
+      { id: 'c', status: 'unpaid', createdAt: now - 3000, paymentLinkId: 'p3' },
+      { id: 'd', status: 'paid', createdAt: since - 11 * 60 * 1000, paymentLinkId: 'p4' }
+    ] });
+    return json({ hasMore: false, data: [{ id: 't1', status: 'paid', createdAt: now }] });
+  } });
+  await client.getProductPaidCount('p1');
+  const result = await client.getChangedProducts(since);
+  assert.equal(result.full, false);
+  assert.deepEqual(result.changed.sort(), ['p1', 'p2']);
+  assert.ok(result.checkedAt >= now);
+  const feed = requests.find(url => url.pathname === '/hl/v2/transactions');
+  assert.equal(Number(feed.searchParams.get('startAt')), since - 10 * 60 * 1000, 'a ten-minute overlap covers clock skew');
+  const before = requests.length;
+  await client.getProductPaidCount('p1');
+  assert.equal(requests.length, before + 1, 'a changed product is recounted, not served from cache');
+  assert.equal((await client.getChangedProducts(now - 8 * 24 * 60 * 60 * 1000)).full, true, 'a stale snapshot asks for a full recount');
+  assert.equal((await client.getChangedProducts(now + 60 * 1000)).full, true);
+});
+
+test('change check gives up after ten pages rather than spending the allowance', async () => {
+  let calls = 0;
+  const client = createMayarClient({ apiKey: 'test-key', requestGapMs: 0, fetchImpl: async () => {
+    calls++;
+    return json({ hasMore: true, nextStartingAfter: String(1700000000000 - calls), data: [{ id: `t${calls}`, status: 'paid', createdAt: Date.now(), paymentLinkId: 'p1' }] });
+  } });
+  assert.equal((await client.getChangedProducts(Date.now() - 1000)).full, true);
+  assert.equal(calls, 10);
+});
+
+test('the changes route validates since and forwards it to the client', async (t) => {
+  const seen = [];
+  const client = { getChangedProducts: async (since) => { seen.push(since); return { full: false, changed: ['p1'], checkedAt: 5 }; } };
+  const server = http.createServer(createHandler({ apiKey: 'secret-key', client }));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  assert.deepEqual(await (await fetch(`${base}/api/changes?since=1700000000000`)).json(), { full: false, changed: ['p1'], checkedAt: 5 });
+  assert.deepEqual(seen, [1700000000000]);
+  for (const bad of ['', '?since=', '?since=abc', '?since=-1']) assert.equal((await fetch(`${base}/api/changes${bad}`)).status, 400);
 });

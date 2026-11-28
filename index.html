@@ -3,54 +3,63 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Produk & transaksi — Apex Tools</title>
+    <meta name="description" content="Jumlah transaksi lunas setiap produk Mayar, dengan rincian pembeli per produk.">
+    <title>Produk & transaksi | Apex Mayar Tools</title>
     <link rel="stylesheet" href="/styles.css">
     <script src="/app.js" defer></script>
   </head>
   <body>
-    <main class="container">
-      <header class="page-header">
-        <div><span class="app-name">Apex Tools</span><h1>Produk & transaksi</h1></div>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <span class="wordmark"><img src="/icon.png" width="24" height="24" alt="">Apex Mayar Tools</span>
         <span class="app-version" aria-label="Versi aplikasi">v__APP_VERSION__</span>
-      </header>
-      <div class="filters">
-        <div class="filter-fields">
-          <label class="status-filter" for="published-only"><input type="checkbox" id="published-only" checked> Published</label>
-          <details class="product-picker" id="product-picker">
-            <summary id="selection-label">Semua produk</summary>
-            <div class="picker-content">
-              <label for="product-search">Cari produk</label>
-              <input type="search" id="product-search" placeholder="Cari nama atau singkatan…" autocomplete="off">
-              <fieldset class="product-options">
-                <legend>Pilih satu atau beberapa produk</legend>
-                <div id="product-options"></div>
-              </fieldset>
-              <p id="picker-empty" class="hint">Daftar produk sedang dimuat.</p>
-            </div>
-          </details>
-          <button type="button" id="reset-products" class="icon-button">Hapus pilihan</button>
-        </div>
-        
       </div>
-      <section aria-labelledby="results-title">
+    </header>
+    <main class="page">
+      <h1>Produk & transaksi</h1>
+      <div class="toolbar">
+        <div class="filters">
+          <div class="filter-fields">
+            <label class="status-filter" for="published-only"><input type="checkbox" id="published-only" checked> Published</label>
+            <details class="product-picker" id="product-picker">
+              <summary id="selection-label">Semua produk</summary>
+              <div class="picker-content">
+                <label for="product-search">Cari produk</label>
+                <input type="search" id="product-search" placeholder="Cari nama atau singkatan…" autocomplete="off">
+                <fieldset class="product-options">
+                  <legend>Pilih satu atau beberapa produk</legend>
+                  <div id="product-options"></div>
+                </fieldset>
+                <p id="picker-empty" class="hint">Daftar produk sedang dimuat.</p>
+              </div>
+            </details>
+            <button type="button" id="reset-products" class="icon-button">Hapus pilihan</button>
+          </div>
+        </div>
+        <div class="results-tools">
+          <label class="sort-control" for="product-sort"><span class="sr-only">Urutkan produk</span>
+            <select id="product-sort">
+              <option value="newest">Terbaru dibuat</option>
+              <option value="oldest">Terlama dibuat</option>
+              <option value="name-asc">Nama, A ke Z</option>
+              <option value="name-desc">Nama, Z ke A</option>
+            </select>
+          </label>
+          <button id="copy-products" class="copy-table" type="button" disabled>Salin tabel</button>
+        </div>
+      </div>
+
+      <section class="ledger" aria-labelledby="results-title">
         <div class="results-heading">
           <h2 id="results-title">Daftar produk</h2>
-          <div class="results-tools">
-            <p class="period" id="product-status" role="status"></p>
-            <label class="sort-control" for="product-sort"><span class="sr-only">Urutkan produk</span>
-              <select id="product-sort">
-                <option value="newest">Terbaru dibuat</option>
-                <option value="oldest">Terlama dibuat</option>
-                <option value="name-asc">Nama A–Z</option>
-                <option value="name-desc">Nama Z–A</option>
-              </select>
-            </label>
-            <button id="copy-products" class="icon-button" type="button" disabled>Salin tabel</button>
+          <div class="progress-line">
+            <p id="count-status" class="hint" role="status"></p>
+            <progress id="count-progress" max="1" value="0" aria-hidden="true" hidden></progress>
           </div>
+          <p class="period" id="product-status" role="status"></p>
         </div>
         <p id="product-error" class="alert" role="alert" hidden></p>
         <button id="retry-products" class="secondary retry" type="button" hidden>Coba lagi</button>
-        <p id="count-status" class="hint" role="status"></p>
         <button id="retry-counts" class="secondary retry" type="button" hidden>Coba lagi jumlah yang gagal</button>
         <div class="table-scroll">
           <table>
@@ -63,15 +72,15 @@
     </main>
     <dialog id="product-dialog" aria-labelledby="detail-title">
       <div class="modal-header">
-        <div><h2 id="detail-title">Detail produk</h2><p id="detail-meta" class="modal-description" role="status"></p></div>
+        <div class="modal-heading"><h2 id="detail-title">Detail produk</h2><p id="detail-meta" class="modal-description" role="status"></p></div>
         <form method="dialog"><button id="close-detail" class="icon-button" autofocus>Tutup</button></form>
       </div>
       <div class="modal-body">
         <button id="retry-detail" type="button" class="secondary retry" hidden>Coba lagi detail produk</button>
         <div class="email-toolbar">
           <p id="transaction-total" role="status">Total transaksi lunas: Menghitung…</p>
+          <p id="transaction-status" class="hint transaction-pagination" role="status"></p>
         </div>
-        <p id="transaction-status" class="hint transaction-pagination" role="status"></p>
         <p id="transaction-error" class="alert" role="alert" hidden></p>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Rincian transaksi lunas">
           <table>

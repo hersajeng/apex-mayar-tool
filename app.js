@@ -25,6 +25,7 @@ function restoreSnapshot(item) {
   products.set(item.id, { id: item.id, name: item.name, status: item.status,
     createdAt: typeof item.createdAt === 'string' || typeof item.createdAt === 'number' ? item.createdAt : null,
     transactionCount: Number.isSafeInteger(item.transactionCount) && item.transactionCount >= 0 ? item.transactionCount : null,
+    countedAt: Number.isSafeInteger(item.countedAt) && item.countedAt > 0 ? item.countedAt : null,
     countState: 'pending', cached: true });
 }
 try {
@@ -40,10 +41,32 @@ function saveCatalog() {
   try {
     const snapshot = [...products.values()].map(product => ({
       id: product.id, name: product.name, status: product.status, createdAt: product.createdAt ?? null,
-      transactionCount: Number.isSafeInteger(product.transactionCount) ? product.transactionCount : null
+      transactionCount: Number.isSafeInteger(product.transactionCount) ? product.transactionCount : null,
+      countedAt: Number.isSafeInteger(product.countedAt) ? product.countedAt : null
     }));
     window.localStorage.setItem(CATALOG_CACHE, JSON.stringify({ version: 1, savedAt: Date.now(), products: snapshot }));
   } catch { /* Storage may be full or unavailable; the cache is only a speed-up. */ }
+}
+// Saved counts stay valid unless Mayar recorded a new payment for that product
+// since it was counted. One check of the all-products feed decides which saved
+// counts are still current; only the rest are recounted.
+let freshness = Promise.resolve();
+async function checkFreshness() {
+  const saved = [...products.values()].filter(product => product.cached && Number.isSafeInteger(product.transactionCount) && Number.isSafeInteger(product.countedAt));
+  if (!saved.length) return;
+  try {
+    const result = await getJson(`/api/changes?since=${Math.min(...saved.map(product => product.countedAt))}`);
+    if (result.full !== false || !Array.isArray(result.changed) || !Number.isSafeInteger(result.checkedAt)) return;
+    const changed = new Set(result.changed);
+    for (const product of saved) {
+      if (changed.has(product.id) || product.countState !== 'pending') continue;
+      product.countState = 'done';
+      product.countedAt = result.checkedAt;
+      updateCountCell(product.id);
+    }
+    saveCatalog();
+  } catch { /* Recount everything, as without a saved snapshot. */ }
+  renderCountStatus();
 }
 function savePins(notify = false) {
   try {
@@ -300,11 +323,14 @@ function renderPicker() {
       checkbox.type = 'checkbox';
       checkbox.value = product.id;
       checkbox.checked = selected.has(product.id);
-      label.append(checkbox, document.createElement('span'));
+      const status = document.createElement('small');
+      status.className = 'picker-status';
+      label.append(checkbox, document.createElement('span'), status);
       pickerOptions.set(product.id, label);
       byId('product-options').append(label);
     }
-    label.querySelector('span').textContent = isPublished(product) ? product.name : `${product.name} · ${product.status || 'status tidak diketahui'}`;
+    label.querySelector('span').textContent = product.name;
+    label.querySelector('small').textContent = isPublished(product) ? '' : product.status || 'status tidak diketahui';
   }
   filterPicker();
 }
@@ -326,8 +352,14 @@ function renderCountStatus() {
   const visible = visibleProducts();
   const failed = visible.filter((product) => product.countState === 'error').length;
   const refreshing = visible.filter((product) => product.countState !== 'done' && product.countState !== 'error' && Number.isSafeInteger(product.transactionCount)).length;
+  const done = visible.filter((product) => product.countState === 'done').length;
+  const counting = visible.length - done - failed;
   byId('count-status').textContent = failed ? `${failed} jumlah transaksi gagal dimuat.`
-    : refreshing ? `Menampilkan jumlah tersimpan. Memperbarui ${refreshing} produk…` : '';
+    : refreshing ? `Menampilkan jumlah tersimpan. Memperbarui ${refreshing} produk…`
+    : counting ? `Menghitung jumlah lunas: ${done} dari ${visible.length} produk` : '';
+  const progress = byId('count-progress');
+  progress.hidden = !counting;
+  progress.value = visible.length ? done / visible.length : 0;
   byId('retry-counts').hidden = failed === 0;
 
 }
@@ -336,6 +368,7 @@ async function scheduleCounts() {
   if (countsLoading) return;
   countsLoading = true;
   try {
+    await freshness;
     while (true) {
       const product = visibleProducts().find((item) => item.countState === 'pending');
       if (!product) break;
@@ -352,7 +385,7 @@ async function scheduleCounts() {
           throw new Error('Jumlah transaksi lunas tidak tersedia.');
         }
         // A modal may have supplied a newer dataset while this request waited.
-        if ((product.countRevision || 0) === revision) updateProductCount(product.id, result.transactionCount);
+        if ((product.countRevision || 0) === revision) updateProductCount(product.id, result.transactionCount, result.countedAt);
       } catch {
         if (product.countState !== 'done') {
           product.countState = 'error';
@@ -407,7 +440,7 @@ async function loadProducts() {
     byId('product-error').textContent = error.message;
     byId('product-error').hidden = false;
     byId('retry-products').hidden = false;
-    byId('product-status').textContent = `${products.size} produk dimuat · daftar belum lengkap`;
+    byId('product-status').textContent = `${products.size} produk dimuat. Daftar belum lengkap.`;
   } finally {
     productsLoading = false;
 
@@ -425,9 +458,13 @@ async function loadProductDetail(state) {
     if (activeDetail !== state) return;
     byId('detail-title').textContent = product.name;
     const price = product.amount == null ? '—' : rupiah.format(Number(product.amount));
-    const metadata = document.createElement('span');
-    metadata.textContent = `${price} · ${product.type || '—'}`;
-    byId('detail-meta').replaceChildren(metadata, statusBadge(product.status));
+    const amount = document.createElement('span');
+    amount.className = 'meta-price';
+    amount.textContent = price;
+    const type = document.createElement('span');
+    type.className = 'meta-type';
+    type.textContent = product.type || '—';
+    byId('detail-meta').replaceChildren(amount, type, statusBadge(product.status));
   } catch (error) {
     if (state.controller.signal.aborted || activeDetail !== state) return;
     byId('detail-meta').textContent = error.message;
@@ -454,7 +491,7 @@ async function loadTransactions(state) {
         throw new Error('Jumlah transaksi tidak sesuai dengan rinciannya. Coba lagi.');
       }
       state.transactions = data.transactions;
-      updateProductCount(state.id, data.transactionCount);
+      updateProductCount(state.id, data.transactionCount, data.countedAt);
     }
     if (!state.loaded) byId('transactions-body').replaceChildren();
     const fragment = document.createDocumentFragment();
@@ -487,7 +524,7 @@ async function loadTransactions(state) {
     if (!state.loaded) byId('transactions-body').replaceChildren(contentRow(6, 'Transaksi belum dapat dimuat. Coba lagi.'));
     byId('transaction-error').textContent = error.message;
     byId('transaction-error').hidden = false;
-    byId('transaction-status').textContent = `${state.loaded} transaksi lunas ditampilkan · pengambilan belum selesai.`;
+    byId('transaction-status').textContent = `${state.loaded} transaksi lunas ditampilkan. Pengambilan belum selesai.`;
     more.textContent = 'Coba lagi';
     more.hidden = false;
   } finally {
@@ -520,10 +557,11 @@ function countLabel(product) {
   return String(product.transactionCount);
 }
 
-function updateProductCount(id, count) {
+function updateProductCount(id, count, countedAt) {
   const product = products.get(id);
   if (!product) return;
   product.transactionCount = count;
+  product.countedAt = Number.isSafeInteger(countedAt) ? countedAt : Date.now();
   product.countRevision = (product.countRevision || 0) + 1;
   product.countState = 'done';
   saveCatalog();
@@ -631,7 +669,7 @@ byId('copy-products').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(lines.join('\n'));
     const unfinished = visible.filter((product) => product.countState !== 'done').length;
-    showToast(`${visible.length} produk disalin${unfinished ? ` · ${unfinished} jumlah masih diperbarui` : ''}`);
+    showToast(`${visible.length} produk disalin${unfinished ? `, ${unfinished} jumlah masih diperbarui` : ''}`);
   } catch {
     showToast('Tidak dapat menyalin. Periksa izin clipboard browser.', true);
   }
@@ -665,11 +703,17 @@ dialog.addEventListener('click', (event) => {
   const bounds = dialog.getBoundingClientRect();
   if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
 });
-for (const [id, name, label] of [['reset-products', 'reset', 'Hapus pilihan produk'], ['copy-products', 'copy', 'Salin tabel produk'], ['close-detail', 'close', 'Tutup detail'], ['copy-emails', 'copy', 'Salin semua email']]) iconButton(byId(id), name, label);
+for (const [id, name, label] of [['reset-products', 'reset', 'Hapus pilihan produk'], ['close-detail', 'close', 'Tutup detail'], ['copy-emails', 'copy', 'Salin semua email']]) iconButton(byId(id), name, label);
+{
+  const copyLabel = document.createElement('span');
+  copyLabel.textContent = 'Salin tabel';
+  byId('copy-products').replaceChildren(icon('copy'), copyLabel);
+}
 byId('toast-close').addEventListener('click', () => dismissToast());
 iconButton(byId('toast-close'), 'close', 'Tutup notifikasi');
 window.addEventListener('popstate', readFiltersFromUrl);
 renderPicker();
+freshness = checkFreshness();
 readFiltersFromUrl();
 writeFiltersToUrl();
 void loadProducts();

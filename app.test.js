@@ -188,3 +188,44 @@ test('a cached catalog is usable before Mayar answers, then replaced by fresh da
   const saved = JSON.parse(storage.get('apex-catalog-cache'));
   assert.deepEqual(saved.products.map(p => [p.id, p.transactionCount]), [['p1', 42]]);
 });
+
+test('saved counts for unchanged products are kept; only changed products are recounted', async () => {
+  const elements = new Map([...fs.readFileSync('index.html', 'utf8').matchAll(/id="([^"]+)"/g)]
+    .map((match) => [match[1], new Element()]));
+  const byId = id => elements.get(id);
+  const document = new Element('document');
+  document.body = new Element('body');
+  document.getElementById = byId;
+  document.createElement = tag => new Element(tag);
+  document.createElementNS = (_, tag) => new Element(tag);
+  document.createDocumentFragment = () => new Element('fragment');
+  const storage = new Map([['apex-catalog-cache', JSON.stringify({ version: 1, savedAt: 1, products: [
+    { id: 'p1', name: 'Produk A', status: 'active', createdAt: null, transactionCount: 40, countedAt: 1000 },
+    { id: 'p2', name: 'Produk B', status: 'active', createdAt: null, transactionCount: 7, countedAt: 2000 }
+  ] })]]);
+  const window = new Element('window');
+  window.location = { href: 'http://localhost:3000/' };
+  window.history = { replaceState: (_, __, url) => { window.location.href = String(url); } };
+  window.localStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) };
+  const requests = [];
+  const context = vm.createContext({
+    document, window, URL, URLSearchParams, AbortController, Intl, setTimeout: () => 0, clearTimeout: () => {},
+    navigator: { clipboard: { writeText: async () => {} } },
+    fetch: async (url) => {
+      requests.push(url);
+      let data = {};
+      if (url.startsWith('/api/changes')) data = { full: false, changed: ['p2'], checkedAt: 9000 };
+      else if (url.startsWith('/api/products?page=')) data = { products: [{ id: 'p1', name: 'Produk A', status: 'active' }, { id: 'p2', name: 'Produk B', status: 'active' }], nextPage: null };
+      else if (url.endsWith('/count')) data = { transactionCount: 8, version: 1, countedAt: 9500 };
+      return { ok: true, json: async () => data };
+    }
+  });
+  vm.runInContext(fs.readFileSync('app.js', 'utf8'), context);
+  await until(() => vm.runInContext("products.get('p2').countState === 'done'", context));
+  assert.equal(requests.find(url => url.startsWith('/api/changes')), '/api/changes?since=1000', 'checks from the oldest saved count');
+  assert.deepEqual(requests.filter(url => url.endsWith('/count')), ['/api/products/p2/count'], 'the unchanged product is not recounted');
+  assert.equal(vm.runInContext("products.get('p1').transactionCount", context), 40);
+  assert.equal(byId('count-status').textContent, '');
+  const saved = JSON.parse(storage.get('apex-catalog-cache')).products;
+  assert.deepEqual(saved.map(p => [p.id, p.transactionCount, p.countedAt]), [['p1', 40, 9000], ['p2', 8, 9500]]);
+});

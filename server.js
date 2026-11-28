@@ -9,11 +9,26 @@ const API_ORIGIN = 'https://api.mayar.id';
 const REQUEST_GAP_MS = 1300;
 const PAGE_SIZE = 50;
 const CACHE_MS = 5 * 60 * 1000;
+// Change checks re-read this much before the last count, covering clock skew and
+// records Mayar writes a little late; older or busier gaps fall back to a full recount.
+const CHANGE_OVERLAP_MS = 10 * 60 * 1000;
+const CHANGE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const CHANGE_MAX_PAGES = 10;
+const FONTS = ['familjen-grotesk-latin-500-normal', 'familjen-grotesk-latin-600-normal', 'ibm-plex-sans-latin-400-normal', 'jetbrains-mono-latin-400-normal'];
+// The web shares the launcher's design tokens, fonts and icon from desktop/.
 const ASSETS = new Map([
-  ['/', ['text/html', 'index.html']],
-  ['/styles.css', ['text/css', 'styles.css']],
-  ['/app.js', ['text/javascript', 'app.js']]
-].map(([route, [type, file]]) => [route, { type, body: fs.readFileSync(path.join(__dirname, file), 'utf8').replaceAll('__APP_VERSION__', require('./package.json').version) }]));
+  ['/', ['text/html; charset=utf-8', 'index.html']],
+  ['/styles.css', ['text/css; charset=utf-8', 'styles.css']],
+  ['/app.js', ['text/javascript; charset=utf-8', 'app.js']],
+  ['/tokens.css', ['text/css; charset=utf-8', 'desktop/tokens.css']],
+  ['/base.css', ['text/css; charset=utf-8', 'desktop/base.css']],
+  ['/icon.png', ['image/png', 'desktop/assets/icon.png']],
+  ...FONTS.map(name => [`/fonts/${name}.woff2`, ['font/woff2', `desktop/assets/fonts/${name}.woff2`]])
+].map(([route, [type, file]]) => {
+  const raw = fs.readFileSync(path.join(__dirname, file));
+  const body = type.includes('charset') ? raw.toString('utf8').replaceAll('__APP_VERSION__', require('./package.json').version) : raw;
+  return [route, { type, body }];
+}));
 
 function readApiKey() {
   return readSetting('MAYAR_API_KEY');
@@ -118,6 +133,8 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
   }
 
   async function collectTransactions(id, signal) {
+    // Anything paid after the scan starts is caught by the next change check.
+    const countedAt = Date.now();
     const rows = new Map();
     const cursors = new Set();
     let cursor;
@@ -152,7 +169,7 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
       if (cursor) cursors.add(cursor);
     } while (cursor !== null);
     const transactions = [...rows.values()];
-    return { transactions, transactionCount: transactions.length, version: ++snapshotVersion };
+    return { transactions, transactionCount: transactions.length, version: ++snapshotVersion, countedAt };
   }
 
   async function getTransactionSnapshot(id, signal) {
@@ -195,11 +212,48 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
 
   async function getProductPaidCount(id, signal) {
     const snapshot = await getTransactionSnapshot(id, signal);
-    return { transactionCount: snapshot.transactionCount, version: snapshot.version };
+    return { transactionCount: snapshot.transactionCount, version: snapshot.version, countedAt: snapshot.countedAt };
   }
 
   async function getProductTransactions(id, signal) {
     return getTransactionSnapshot(id, signal);
+  }
+
+  // Which products received a paid or settled transaction since `since`, read from
+  // Mayar's all-products feed (newest first). Usually one request instead of one per product.
+  async function getChangedProducts(since, signal) {
+    const checkedAt = Date.now();
+    if (!Number.isSafeInteger(since) || since > checkedAt || checkedAt - since > CHANGE_MAX_AGE_MS) return { full: true, checkedAt };
+    const startAt = since - CHANGE_OVERLAP_MS;
+    const changed = new Set();
+    const cursors = new Set();
+    let cursor;
+    let pages = 0;
+    do {
+      if (++pages > CHANGE_MAX_PAGES) return { full: true, checkedAt };
+      const body = await request('/hl/v2/transactions', {
+        startAt, endAt: checkedAt + 60 * 1000, limit: PAGE_SIZE, startingAfter: cursor,
+        fields: 'id,status,createdAt,paymentLinkId,paymentLink'
+      }, signal);
+      if (!Array.isArray(body.data) || typeof body.hasMore !== 'boolean') throw new Error('Invalid transaction page');
+      for (const row of body.data) {
+        const status = String(row?.status || '').trim().toLowerCase();
+        if (status !== 'paid' && status !== 'settled') continue;
+        const createdAt = Number(row.createdAt);
+        if (Number.isFinite(createdAt) && createdAt < startAt) continue;
+        const productId = row.paymentLinkId ?? row.paymentLink?.id;
+        if (typeof productId !== 'string' || !productId) throw new Error('Invalid transaction product');
+        changed.add(productId);
+      }
+      cursor = body.hasMore ? String(body.nextStartingAfter ?? '') : null;
+      if (body.hasMore && (!/^\d{1,20}$/.test(cursor) || cursors.has(cursor) || !body.data.length)) {
+        throw new Error('Invalid transaction cursor');
+      }
+      if (cursor) cursors.add(cursor);
+    } while (cursor !== null);
+    // A changed product must be recounted from Mayar, not from a cached snapshot.
+    for (const id of changed) transactionCache.delete(id);
+    return { full: false, changed: [...changed], checkedAt };
   }
 
   async function getHourlyTransactions(startAt, endAt, signal) {
@@ -242,7 +296,7 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
     return [...rows.values()].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
   }
 
-  return { getProducts, getProduct, getProductPaidCount, getProductTransactions, getHourlyTransactions };
+  return { getProducts, getProduct, getProductPaidCount, getProductTransactions, getChangedProducts, getHourlyTransactions };
 }
 
 function publicError(error) {
@@ -258,7 +312,7 @@ function createHandler({ apiKey, client = createMayarClient({ apiKey }) }) {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Referrer-Policy', 'no-referrer');
-    response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
     const send = (status, value) => {
       response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
       response.end(JSON.stringify(value));
@@ -277,12 +331,12 @@ function createHandler({ apiKey, client = createMayarClient({ apiKey }) }) {
     const url = new URL(request.url, `http://${host}`);
     const asset = ASSETS.get(url.pathname);
     if (asset) {
-      response.writeHead(200, { 'Content-Type': `${asset.type}; charset=utf-8` });
+      response.writeHead(200, { 'Content-Type': asset.type });
       response.end(asset.body);
       return;
     }
     const productRoute = /^\/api\/products\/([a-zA-Z0-9_-]{1,100})(\/(?:transactions|count))?$/.exec(url.pathname);
-    if (url.pathname !== '/api/products' && !productRoute) {
+    if (url.pathname !== '/api/products' && url.pathname !== '/api/changes' && !productRoute) {
       send(404, { error: 'Not found' });
       return;
     }
@@ -291,7 +345,9 @@ function createHandler({ apiKey, client = createMayarClient({ apiKey }) }) {
       return;
     }
     const pageValue = url.searchParams.get('page') || '1';
-    if ((url.pathname === '/api/products' && (!/^[1-9]\d{0,5}$/.test(pageValue))) ||
+    const sinceValue = url.searchParams.get('since') || '';
+    if ((url.pathname === '/api/changes' && !/^\d{1,15}$/.test(sinceValue)) ||
+        (url.pathname === '/api/products' && (!/^[1-9]\d{0,5}$/.test(pageValue))) ||
         url.searchParams.has('cursor')) {
       send(400, { error: 'Halaman tidak valid.' });
       return;
@@ -300,7 +356,8 @@ function createHandler({ apiKey, client = createMayarClient({ apiKey }) }) {
     response.on('close', () => { if (!response.writableEnded) controller.abort(); });
     try {
       let data;
-      if (!productRoute) data = await client.getProducts(Number(pageValue), controller.signal);
+      if (url.pathname === '/api/changes') data = await client.getChangedProducts(Number(sinceValue), controller.signal);
+      else if (!productRoute) data = await client.getProducts(Number(pageValue), controller.signal);
       else if (productRoute[2] === '/count') data = await client.getProductPaidCount(productRoute[1], controller.signal);
       else if (productRoute[2] === '/transactions') data = await client.getProductTransactions(productRoute[1], controller.signal);
       else data = await client.getProduct(productRoute[1], controller.signal);
