@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Apex Mayar Tools</title>
+  <link rel="stylesheet" href="launcher.css">
+  <script src="renderer.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><img src="assets/icon.png" width="44" height="44" alt=""><div><span class="eyebrow">LOCAL WORKSPACE</span><h1>Apex Mayar Tools</h1></div><span id="app-version" class="version"></span></header>
+    <section class="server" aria-label="Status server">
+      <div class="status-row"><strong><span id="dot" class="dot"></span><span id="status" role="status">Memuat…</span></strong><span class="tag">LOKAL</span></div>
+      <p id="address">Web berjalan di komputer ini.</p>
+      <div class="actions"><button id="start" class="primary" disabled>Start server</button><button id="restart" disabled>Restart</button><button id="stop" disabled>Stop</button><button id="open" disabled>Buka web ↗</button></div>
+    </section>
+    <form id="settings">
+      <h2>Pengaturan koneksi</h2>
+      <p class="intro">Isi API key Mayar, simpan, lalu mulai server.</p>
+      <label for="apiKey">API key Mayar <span id="saved" hidden>Tersimpan</span></label>
+      <input id="apiKey" type="password" autocomplete="off" spellcheck="false" maxlength="8192" placeholder="Tempel API key Anda">
+      <p id="keyHelp" class="help">Disimpan terenkripsi di akun pengguna komputer ini.</p>
+      <label for="port">Port lokal</label>
+      <div class="port-row"><input id="port" type="number" min="1" max="65535" step="1" value="3000" required><span>Default: 3000</span></div>
+      <p class="help" id="portHelp">Jika port sedang dipakai aplikasi lain, pilih port berbeda.</p>
+      <button id="save" type="submit">Simpan pengaturan</button>
+    </form>
+    <section class="updates" aria-label="Pembaruan aplikasi">
+      <h2>Pembaruan</h2>
+      <p id="update-status" class="help" role="status"></p>
+      <progress id="update-progress" max="100" value="0" aria-label="Progres unduhan" hidden></progress>
+      <div class="actions">
+        <button id="update-check" type="button">Cek update</button>
+        <button id="update-action" type="button" hidden>Unduh update</button>
+        <button id="update-releases" type="button">GitHub Releases</button>
+      </div>
+    </section>
+    <p id="message" role="status" aria-live="polite"></p>
+    <footer><p>Menutup jendela tetap menjalankan aplikasi.<br>Gunakan menu bar / system tray untuk Start, Restart, Stop, atau Quit.</p><button id="quit" class="text-button">Quit aplikasi</button></footer>
+  </main>
+</body>
+</html>

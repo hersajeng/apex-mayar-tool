@@ -1,0 +1,21 @@
+# Secrets, user settings and runtime data
+.env
+.env.*
+!.env.example
+.data/
+**/settings.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.mobileprovision
+.npmrc
+.aws/
+.codex/
+.agents/
+# Dependencies and generated files
+node_modules/
+dist/
+.build-cache/
+.DS_Store
+*.log

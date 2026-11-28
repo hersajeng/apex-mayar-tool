@@ -1,0 +1,43 @@
+{
+  "name": "apex-mayar-tools",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Launcher desktop untuk web lokal Apex Mayar Tools",
+  "author": "Apex",
+  "main": "desktop/main.js",
+  "scripts": {
+    "start": "node server.js",
+    "desktop": "electron .",
+    "desktop:icons": "node scripts/desktop-icons.js",
+    "test:desktop": "node scripts/desktop-smoke.cjs",
+    "test:desktop:packaged": "node scripts/desktop-packaged-smoke.cjs",
+    "dist:mac": "electron-builder --mac --universal --publish never",
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "dist": "npm run dist:mac && npm run dist:win",
+    "verify:desktop": "node scripts/verify-desktop.cjs",
+    "test": "node --test",
+    "telegram:chats": "node telegram-setup.js chats",
+    "telegram:test": "node telegram-setup.js test",
+    "telegram:notify": "node telegram-notify.js",
+    "telegram:retry-failed": "node telegram-retry-failed.js",
+    "auto:install": "node scripts/launch-agent.js install",
+    "auto:status": "node scripts/launch-agent.js status",
+    "auto:disable": "node scripts/launch-agent.js disable",
+    "preview:web": "node scripts/web-preview.cjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "electron": "45.3.2",
+    "electron-builder": "26.18.0",
+    "playwright": "1.65.1"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hersajeng/apex-mayar-tool.git"
+  }
+}

@@ -1,0 +1,88 @@
+const { _electron } = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+
+(async () => {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'apex-gui-'));
+  let desktop;
+  const blocker = http.createServer();
+  await new Promise(resolve => blocker.listen(0, '127.0.0.1', resolve));
+  const port = blocker.address().port;
+  const launch = () => _electron.launch({ args: [path.join(__dirname, 'desktop-smoke-main.cjs')], env: { ...process.env, APEX_SMOKE_PROFILE: profile } });
+  try {
+    desktop = await launch();
+    let page = await desktop.firstWindow();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.waitForFunction(() => document.getElementById('status').textContent === 'Server berhenti');
+    assert.equal(await page.locator('#start').isDisabled(), true);
+    assert.equal(await page.locator('#app-version').innerText(), `v${require('../package.json').version}`);
+    assert.equal(await page.locator('#update-check').isDisabled(), true);
+    await page.locator('#update-releases').click();
+    assert.deepEqual(await desktop.evaluate(() => global.apexSmoke.opened), ['https://github.com/hersajeng/apex-mayar-tool/releases']);
+    await desktop.evaluate(() => { global.apexSmoke.opened = []; });
+    assert.equal(await desktop.evaluate(({ safeStorage }) => safeStorage.isAsyncEncryptionAvailable()), true);
+    await page.locator('#apiKey').fill('apex-smoke-key-not-real');
+    await page.locator('#port').fill(String(port));
+    await page.locator('#save').click();
+    await page.waitForFunction(() => !document.getElementById('start').disabled);
+    assert.equal(await page.locator('#apiKey').inputValue(), '');
+    assert.ok(!fs.readFileSync(path.join(profile, 'settings.json'), 'utf8').includes('apex-smoke-key-not-real'));
+    await page.locator('#start').click();
+    await page.waitForFunction(() => document.getElementById('message').textContent.includes('sedang dipakai'));
+    await new Promise(resolve => blocker.close(resolve));
+    await page.locator('#start').click();
+    await page.waitForFunction(() => document.getElementById('status').textContent === 'Server berjalan');
+    const base = `http://127.0.0.1:${port}`;
+    assert.equal((await fetch(base)).status, 200);
+    assert.equal(await page.locator('#port').isDisabled(), true);
+    await page.waitForFunction(() => !document.getElementById('open').disabled);
+    assert.deepEqual(await desktop.evaluate(() => global.apexSmoke.opened), [base]);
+    await page.locator('#restart').click();
+    await page.waitForFunction(() => document.getElementById('message').textContent.includes('sudah direstart'));
+    assert.equal((await fetch(base)).status, 200);
+    await desktop.evaluate(() => global.apexSmoke.menu.items.find(item => item.label === 'Restart server').click());
+    await page.waitForFunction(() => document.getElementById('status').textContent === 'Server berjalan');
+    assert.equal((await fetch(base)).status, 200);
+    fs.mkdirSync(path.join(__dirname, '..', 'dist'), { recursive: true });
+    await page.screenshot({ path: path.join(__dirname, '..', 'dist', 'launcher-preview.png') });
+    const menuItems = await desktop.evaluate(() => global.apexSmoke.menu.items.map(item => ({ label: item.label, enabled: item.enabled })));
+    assert.ok(menuItems.some(item => item.label === 'Stop' && item.enabled));
+    await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+    assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false);
+    assert.equal((await fetch(base)).status, 200);
+    await desktop.evaluate(() => global.apexSmoke.menu.items.find(item => item.label === 'Stop').click());
+    await page.waitForFunction(() => document.getElementById('status').textContent === 'Server berhenti');
+    await assert.rejects(fetch(base));
+    await desktop.evaluate(() => global.apexSmoke.menu.items.find(item => item.label === 'Start').click());
+    await page.waitForFunction(() => document.getElementById('status').textContent === 'Server berjalan');
+    // A second launch should focus the existing launcher and immediately exit.
+    const { spawn } = require('node:child_process');
+    const secondExit = new Promise((resolve, reject) => {
+      const second = spawn(require('electron'), [path.join(__dirname, 'desktop-smoke-main.cjs')], { env: { ...process.env, APEX_SMOKE_PROFILE: profile }, stdio: 'ignore' });
+      second.on('exit', resolve);
+      second.on('error', reject);
+    });
+    assert.equal(await secondExit, 0);
+    assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), true);
+    const closed = desktop.waitForEvent('close');
+    await desktop.evaluate(() => global.apexSmoke.menu.items.find(item => item.label === 'Quit').click());
+    await closed;
+    await assert.rejects(fetch(base));
+    desktop = await launch();
+    page = await desktop.firstWindow();
+    await page.waitForFunction(() => !document.getElementById('saved').hidden);
+    assert.equal(await page.locator('#port').inputValue(), String(port));
+    assert.equal(await page.locator('#apiKey').inputValue(), '');
+    assert.equal(await page.locator('#start').isEnabled(), true);
+    assert.deepEqual(errors, []);
+    console.log('PASS: encrypted settings, persistence, port conflict, start, browser URL, stop, tray, close-to-tray, single instance and quit.');
+  } finally {
+    if (desktop) await desktop.close().catch(() => {});
+    blocker.close();
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

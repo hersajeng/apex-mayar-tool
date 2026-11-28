@@ -1,0 +1,53 @@
+appId: id.apex.mayar-tools.desktop
+productName: Apex Mayar Tools
+artifactName: Apex-Mayar-Tools-${version}-${os}-${arch}.${ext}
+asar: true
+npmRebuild: false
+directories:
+  output: dist
+  buildResources: build
+files:
+  - package.json
+  - server.js
+  - config.js
+  - notification-retry.js
+  - index.html
+  - app.js
+  - styles.css
+  - desktop/*.js
+  - desktop/*.html
+  - desktop/*.css
+  - desktop/assets/*.png
+  - '!**/*.test.js'
+  - '!**/.env*'
+  - '!**/.data/**'
+mac:
+  category: public.app-category.productivity
+  identity: '-'
+  icon: desktop/assets/icon.png
+  target:
+    - dmg
+    - zip
+  hardenedRuntime: true
+  gatekeeperAssess: false
+dmg:
+  title: Apex Mayar Tools
+win:
+  icon: desktop/assets/icon.png
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Apex Mayar Tools
+  deleteAppDataOnUninstall: false
+  runAfterFinish: true
+
+publish:
+  provider: github
+  owner: hersajeng
+  repo: apex-mayar-tool
+  releaseType: release
