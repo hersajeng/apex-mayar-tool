@@ -1,202 +1,280 @@
-# Apex Mayar tools
+# Apex Mayar Tools
 
-A local product browser with a desktop launcher for macOS and Windows. The browser/server implementation uses Node.js built-ins, HTML, CSS, and a small browser script. Running the server directly still needs no packages or build step.
+Web lokal untuk melihat produk Mayar dan jumlah transaksi lunasnya, dengan aplikasi desktop (launcher) untuk macOS dan Windows.
 
-## Aplikasi desktop — untuk tim
+- **Pengguna** cukup memasang aplikasi desktop dan mengisi API key Mayar sendiri. Tidak perlu Node.js.
+- **Pengembang** dapat menjalankan server langsung dengan Node.js, tanpa build.
 
-Unduh installer terbaru dari [GitHub Releases](https://github.com/hersajeng/apex-mayar-tool/releases/latest) (atau dari folder `dist/` setelah build lokal):
+## Daftar isi
 
-| Sistem | File | Cara instal |
-| --- | --- | --- |
-| macOS 13+ Apple Silicon (M1 dan lebih baru) | `Apex-Mayar-Tools-X.Y.Z-mac-arm64.dmg` | Buka DMG, tarik **Apex Mayar Tools** ke **Applications**, lalu buka dari Applications. |
-| macOS 13+ Intel | `Apex-Mayar-Tools-X.Y.Z-mac-x64.dmg` | Buka DMG, tarik **Apex Mayar Tools** ke **Applications**, lalu buka dari Applications. |
-| Windows 64-bit (x64) | `Apex-Mayar-Tools-X.Y.Z-win-x64.exe` | Jalankan installer, pilih lokasi instalasi, lalu buka dari Start Menu atau shortcut desktop. |
+1. [Untuk pengguna](#untuk-pengguna)
+2. [Untuk pengembang](#untuk-pengembang)
+3. [Merilis versi baru](#merilis-versi-baru)
+4. [Notifikasi Telegram per jam](#notifikasi-telegram-per-jam)
+5. [Cara kerja data](#cara-kerja-data)
+6. [Keamanan dan privasi](#keamanan-dan-privasi)
+7. [Masalah umum](#masalah-umum)
 
-Tim tidak perlu memasang Node.js, mengunduh source code, atau membuat `.env`. Bagikan file installer yang sesuai dan [panduan tim](DESKTOP.md). Internet tetap diperlukan untuk mengambil data Mayar.
+---
 
-1. Buka **Apex Mayar Tools**.
-2. Masukkan API key Mayar milik pengguna dan port lokal (default **3000**).
-3. Klik **Simpan pengaturan**, lalu **Start server**. Web terbuka di browser default.
-4. Menutup jendela menyembunyikan launcher; server tetap berjalan. Ikon **A** di menu bar macOS / system tray Windows menyediakan status, **Buka web**, **Pengaturan**, **Start**, **Restart server**, **Stop**, dan **Quit**.
-Klik **Restart** di launcher atau **Restart server** di menu bar untuk menghentikan lalu menjalankan kembali server dengan pengaturan tersimpan. Refresh tab web sesudahnya. Jika sebelumnya menggunakan server otomatis macOS, nonaktifkan sekali dengan `npm run auto:disable` agar server dikendalikan hanya dari launcher.
+## Untuk pengguna
 
-5. Untuk mengganti key atau port, klik **Stop**, ubah pengaturan, simpan, lalu **Start** lagi. Kosongkan kolom key untuk mempertahankan key yang sudah tersimpan.
+Panduan lengkap untuk tim ada di [DESKTOP.md](DESKTOP.md). Ringkasannya:
 
-Setiap pembukaan aplikasi dimulai dalam keadaan berhenti; klik Start untuk menjalankan server. Quit menghentikan server dan keluar. Membuka aplikasi dua kali menampilkan launcher yang sudah berjalan. Jika port bentrok, launcher menjelaskan masalahnya; pilih port lain tanpa menghentikan aplikasi lain. Server hanya mendengarkan `127.0.0.1`.
+### 1. Unduh installer
 
-API key dienkripsi menggunakan Electron `safeStorage` (Keychain di macOS / DPAPI di Windows) dan tidak dikirim kembali ke tampilan launcher. Pengaturan berada di direktori userData aplikasi: umumnya `~/Library/Application Support/Apex Mayar Tools/settings.json` di macOS dan `%APPDATA%/Apex Mayar Tools/settings.json` di Windows. File ini terikat pada akun/komputer; jangan membagikannya. API key tidak masuk URL atau log. Installer memakai allowlist file, sehingga `.env`, `.data`, tes, dan source Telegram tidak ikut dikemas. Desktop tidak membaca `.env` atau menjalankan notifikasi Telegram; alur CLI/LaunchAgent lama tetap tersedia secara terpisah.
+Buka [GitHub Releases terbaru](https://github.com/hersajeng/apex-mayar-tool/releases/latest), lalu pilih file sesuai komputer Anda:
 
-Build lokal menggunakan tanda tangan ad-hoc macOS dan tanpa sertifikat penerbit Windows. **Ini bukan Developer ID/notarization atau Authenticode.** Sistem operasi dapat memblokir pembukaan pertama. Lihat [panduan instalasi](DESKTOP.md) untuk langkah membuka installer internal yang sudah diverifikasi. Untuk distribusi tanpa langkah persetujuan OS, gunakan sertifikat penerbit yang sesuai dan notarization macOS.
+| Komputer | File |
+| --- | --- |
+| Mac dengan chip Apple (M1, M2, M3, M4) | `Apex-Mayar-Tools-X.Y.Z-mac-arm64.dmg` |
+| Mac dengan prosesor Intel | `Apex-Mayar-Tools-X.Y.Z-mac-x64.dmg` |
+| Windows 64-bit | `Apex-Mayar-Tools-X.Y.Z-win-x64.exe` |
 
-## Build dan uji desktop — untuk pengembang
+Tidak yakin jenis Mac Anda? Buka menu Apple → **About This Mac**, lalu lihat baris **Chip** atau **Processor**.
 
-Gunakan **Node.js 22.12+** untuk toolchain desktop, lalu:
+### 2. Pasang
+
+- **macOS 13 atau lebih baru:** buka DMG, tarik **Apex Mayar Tools** ke **Applications**, lalu buka dari Applications.
+- **Windows:** jalankan installer, ikuti langkahnya, lalu buka dari Start Menu atau shortcut desktop.
+
+Aplikasi ini belum ditandatangani sertifikat Apple atau Microsoft, jadi saat pertama dibuka sistem akan memberi peringatan:
+
+- **macOS** ("Apple could not verify…"): klik **Done**, buka **System Settings → Privacy & Security**, lalu klik **Open Anyway**.
+- **Windows** ("Windows protected your PC"): klik **More info → Run anyway**.
+
+Lakukan ini hanya untuk installer yang Anda unduh dari halaman Releases di atas.
+
+### 3. Mulai memakai
+
+1. Tempel **API key Mayar** Anda.
+2. Biarkan port **3000**, atau isi port lain jika 3000 sudah dipakai.
+3. Klik **Simpan pengaturan**, lalu **Start server**. Web terbuka di browser.
+
+Menutup jendela tidak menghentikan server. Gunakan ikon **A** di menu bar (macOS) atau system tray (Windows) untuk **Buka web**, **Start**, **Restart server**, **Stop**, dan **Quit**.
+
+Untuk mengganti API key atau port: **Stop** → ubah → **Simpan pengaturan** → **Start**. Kosongkan kolom API key jika hanya mengganti port.
+
+### 4. Memperbarui aplikasi
+
+Klik **Cek update** di launcher. Jika ada versi baru, klik **Unduh update**, tunggu selesai, lalu **Pasang & restart**. API key dan port tidak hilang.
+
+Di macOS, pembaruan otomatis hanya bekerja jika aplikasi dibuka dari folder **Applications**.
+
+---
+
+## Untuk pengembang
+
+### Menjalankan server saja (tanpa launcher)
+
+Butuh **Node.js 20+**.
+
+1. Buat file `.env` di folder proyek dan isi `MAYAR_API_KEY=key-anda`.
+2. Jalankan `npm start`.
+3. Buka <http://localhost:3000>.
+
+Restart server setelah mengubah source.
+
+### Mengembangkan aplikasi desktop
+
+Butuh **Node.js 22.12+**.
 
 ```sh
-npm ci
-npm run desktop        # jalankan launcher selama development
-npm test               # pengujian server, Telegram, settings, lifecycle desktop
-npm run test:desktop   # uji GUI Electron; butuh desktop session, memakai key dummy/profil sementara
-npm run dist:mac       # jalankan di macOS; DMG + ZIP per arsitektur (arm64, x64) dan ZIP universal untuk update
-npm run dist:win       # installer NSIS Windows x64; bisa cross-build dari macOS
-npm run verify:desktop # pastikan kedua paket memuat persis file runtime yang diizinkan
-npm run test:desktop:packaged # boot aplikasi macOS hasil packaging; tidak mengubah pengaturan
+npm ci                         # pasang dependensi sesuai package-lock.json
+npm run desktop                # jalankan launcher dari source
+npm test                       # semua unit test (server, web, Telegram, desktop)
+npm run test:desktop           # uji GUI launcher dengan key palsu dan profil sementara
 ```
 
-File `package-lock.json` mengunci dependensi. Ikon sudah disertakan; `npm run desktop:icons` meregenerasi ikon dari kode. `npm run test:desktop` memeriksa simpan key terenkripsi, muat ulang pengaturan, bentrok port, Start/Stop, alamat browser, menu tray, tutup-ke-tray, single instance, dan Quit tanpa menghubungi Mayar. Preview tersimpan sebagai `dist/launcher-preview.png`. Uji GUI Windows tetap perlu dijalankan di Windows sebelum rilis luas.
+### Membuat installer secara lokal
 
-Workflow `.github/workflows/desktop.yml` membangun installer di runner macOS dan Windows. Jika dijalankan manual, hasilnya hanya disimpan sebagai Actions artifacts. Jika dipicu tag `vX.Y.Z`, hasilnya diterbitkan ke GitHub Releases (lihat bagian GitHub Releases di bawah).
+```sh
+npm run dist:mac               # di macOS: DMG + ZIP arm64 dan x64, ZIP universal untuk update
+npm run dist:win               # installer Windows x64 (bisa dari macOS)
+npm run verify:desktop         # cek isi setiap paket di dist/
+npm run test:desktop:packaged  # buka aplikasi macOS hasil build, tanpa mengubah pengaturan
+```
 
-Untuk build bertanda tangan, konfigurasi sertifikat melalui mekanisme electron-builder dan override `mac.identity` (yang default-nya `-` untuk build internal). Aktifkan notarization dengan kredensial Apple melalui environment/CI secrets, dan sertifikat Authenticode untuk Windows. Jangan menyimpan kredensial signing dalam source atau installer. Referensi: [code signing electron-builder](https://www.electron.build/code-signing.html), [penyimpanan key Electron](https://www.electronjs.org/docs/latest/api/safe-storage).
+Hasil build ada di `dist/`. Perintah lain:
 
-## Run
+| Perintah | Fungsi |
+| --- | --- |
+| `npm run preview:web` | Preview web di port 3001, terpisah dari aplikasi terpasang |
+| `npm run desktop:icons` | Buat ulang ikon aplikasi dari kode |
 
-1. Use Node.js 20 or newer.
-2. Put `MAYAR_API_KEY=your-key` in `.env` in this directory.
-3. Run `npm start` and open <http://localhost:3000>.
+Uji GUI Windows tetap perlu dicoba di komputer Windows sebelum rilis besar.
 
-Restart the server after changing source files. Run `npm test` for the integration tests.
+---
 
-## How it loads data
+## Merilis versi baru
 
-The HTML loads immediately. The browser requests the v1 product list, 50 products per page, and shows each page as it arrives. It automatically continues through the catalog, with a clear incomplete state and retry button if a page fails. “Hanya produk published” is enabled by default; it includes Mayar products with status `active` (and `published` if returned). The product picker supports multiple choices and searches the loaded catalog. Click outside the dropdown or press Escape to close it; clicks inside keep it open for more selections. An empty choice means all products. The URL keeps the filters as `published=1` or `published=0` and one `product=ID` parameter per selected product. There is no date filter or monetary total in the product table.
+Rilis dibuat otomatis oleh GitHub Actions saat tag versi di-push.
 
-“Salin tabel” copies the products currently visible after both filters, in table order, as numbered text such as `1. Produk A: 2`. A count still being refreshed is copied from the last saved value; a count with no saved value is copied with its visible status instead of a false zero. The copy confirmation reports how many counts are still refreshing.
+1. Naikkan versi: `npm version patch --no-git-tag-version` (atau `minor`).
+2. Jalankan `npm test`, lalu commit dan push ke `main`.
+3. Buat dan push tag yang sama dengan versi di `package.json`:
 
-The server reduces each catalog product to ID, name, and status. No individual customer or transaction records from the catalog are forwarded to the browser. Mayar's documented v1 and v2 product list parameters do not include `status`. A live check on production v1 showed `status=active` returned exactly the same IDs and mixed statuses as an unfiltered request; a v2 request with the same parameter also returned closed and deleted products. The app therefore filters the catalog locally.
+   ```sh
+   git tag -a vX.Y.Z -m "Apex Mayar Tools vX.Y.Z"
+   git push origin vX.Y.Z
+   ```
 
-**Paid counts:** only transactions with status `paid` or `settled` are included. Neither the product arrays nor Mayar's reported `total` supplies the count: a live response reported `total: 0` while returning 23 settled records, and another returned six paid plus three settled records. For each visible product, `/api/products/{id}/count` reads all pages of `/hl/v2/products/{id}/transactions`, 50 rows at a time, with no single-status filter. The server filters the actual rows, deduplicates by payment ID (falling back to row ID), and caches the sanitized dataset for five minutes. Repeated paid/settled records for the same payment count once. A failed or incomplete scan is not cached or shown as a final count.
+4. Workflow **Desktop installers** membangun macOS dan Windows, mengecek paket, lalu menerbitkan semua file ke GitHub Releases. Build macOS adalah langkah terlama; pantau progresnya di tab [Actions](https://github.com/hersajeng/apex-mayar-tool/actions).
 
-Opening a modal requests product metadata and the same complete cached transaction dataset used for the count. The modal's total, table count, and copied count agree. The modal initially renders 50 rows and labels them as “50 dari N”; “Tampilkan berikutnya” renders more of that dataset without another API request. A refreshed dataset updates both totals together, and delayed count responses cannot overwrite modal results. Count and modal requests share an in-flight scan; cancelling one does not cancel another active consumer. Closing a modal cancels work no longer needed by any consumer. Catalog loading pauses between pages and count loading pauses between products while the modal is open.
+Yang perlu diketahui:
 
-All Mayar requests, including retries and hourly notifications, use one shared server queue with at least 1.3 seconds between starts. On HTTP 429, the queue waits for `Retry-After` and retries at most twice. Each upstream request times out after 20 seconds. Initial counts for large products take longer because every transaction page must be checked; cached details reuse those results. The server keeps catalog pages, product details and transaction datasets in memory for five minutes, so a browser reload does not spend the Mayar allowance again. The browser saves the last catalog and counts (IDs, names, status, creation dates and counts only, no transactions or customer data) in `localStorage`. On the next visit the table, search, sorting and copy work at once from that snapshot, with “Menampilkan jumlah tersimpan” shown while each count is refreshed. Products missing from the fresh catalog are removed. Notification delivery progress is saved locally as described below.
+- **Push ke `main` tidak memicu workflow.** Hanya tag `v*` (rilis) atau tombol **Run workflow** (build tanpa rilis, hasilnya di Actions artifacts).
+- Jika tag tidak cocok dengan versi di `package.json`, workflow berhenti.
+- Setiap rilis wajib berisi DMG, ZIP, `latest-mac.yml`, dan `latest.yml`. File inilah yang dibaca tombol **Cek update**.
+- Versi 0.2.0 dan 0.2.1 hanya mengenali `-mac-universal.zip`. Pertahankan ZIP universal di rilis sampai semua pengguna sudah di 0.2.2 atau lebih baru.
+- Jangan commit installer, `.env`, `.data/`, `dist/`, atau sertifikat. Jalankan `node scripts/check-secrets.cjs` sebelum push.
 
-## Hourly Telegram notifications
+### Cara kerja pembaruan
 
-The app checks successful (`paid` / `settled`) transactions across **all products** every clock hour in **Asia/Jakarta (WIB)**, independently of the browser's filters. At 02:00 it checks 01:00:00 up to, but excluding, 02:00:00. A transaction exactly at 02:00 belongs to the next window. Empty hours produce no message. Each report includes customer name, phone number, product, amount in IDR, and transaction time. Large reports are split into multiple messages.
+- **Windows** memakai `electron-updater` dengan installer NSIS.
+- **macOS** memakai updater sendiri (`desktop/mac-installer.js`), karena updater bawaan Electron butuh Apple Developer ID. Langkahnya:
+  1. Unduh ZIP untuk arsitektur Mac tersebut (arm64 atau x64; universal jika tidak ada).
+  2. Cocokkan ukuran dan SHA-512 dengan `latest-mac.yml`.
+  3. Ekstrak dengan `ditto`, lalu cek bundle ID, versi, dan tanda tangan (`codesign --verify`).
+  4. Setelah **Pasang & restart**, aplikasi keluar, versi lama ditukar dengan yang baru (dikembalikan jika gagal), lalu aplikasi dibuka lagi.
+- Jika aplikasi dibuka dari DMG atau foldernya tidak bisa ditulis, launcher menampilkan **Unduh installer** sebagai gantinya.
 
-### Set up Telegram
+### Menghilangkan peringatan keamanan
 
-1. Open the official [@BotFather](https://t.me/BotFather) in Telegram, send `/newbot`, and follow the prompts. Copy the bot token privately into `.env`.
-2. Open your new bot's chat and press **Start** or send `/start`. For a group, add the bot to that group and send `/start@YourBotUsername` there. Give the bot permission to send messages.
-3. Add these lines to your existing `.env`, keeping your existing `MAYAR_API_KEY`:
+Peringatan saat pertama dibuka hilang jika aplikasi ditandatangani:
+
+- macOS: Apple Developer Program, sertifikat **Developer ID Application**, dan notarization.
+- Windows: sertifikat code signing (Authenticode).
+
+Simpan sertifikat dan kredensial sebagai GitHub Secrets, jangan di source. Lihat [code signing electron-builder](https://www.electron.build/code-signing.html).
+
+---
+
+## Notifikasi Telegram per jam
+
+Fitur ini hanya untuk server yang dijalankan dengan `npm start` (bukan aplikasi desktop).
+
+Setiap jam (zona **Asia/Jakarta**), server mengirim daftar transaksi lunas dari **semua produk** pada jam sebelumnya. Contoh: pukul 02:00 mengirim transaksi 01:00:00 sampai sebelum 02:00:00. Jam tanpa transaksi tidak mengirim pesan. Isi pesan: nama pelanggan, nomor telepon, produk, nominal, dan waktu.
+
+### Pengaturan
+
+1. Buat bot lewat [@BotFather](https://t.me/BotFather): kirim `/newbot`, ikuti langkahnya, simpan token bot.
+2. Buka chat bot dan kirim `/start`. Untuk grup: tambahkan bot ke grup, kirim `/start@NamaBotAnda`, dan izinkan bot mengirim pesan.
+3. Tambahkan ke `.env` (tetap simpan `MAYAR_API_KEY`):
 
    ```dotenv
    TELEGRAM_ENABLED=false
-   TELEGRAM_BOT_TOKEN=your-bot-token
+   TELEGRAM_BOT_TOKEN=token-bot-anda
    TELEGRAM_CHAT_ID=
    TELEGRAM_TIMEZONE=Asia/Jakarta
    TELEGRAM_MAX_RETRIES=3
    ```
 
-4. From this project directory, run:
+4. Cari ID chat dengan `npm run telegram:chats`, lalu salin ke `TELEGRAM_CHAT_ID`. ID grup diawali tanda minus; jangan dihapus. Jika chat tidak muncul, kirim `/start` lagi.
+5. Kirim pesan uji dengan `npm run telegram:test`. Anda akan menerima "Apex Mayar: Telegram setup works."
+6. Ubah ke `TELEGRAM_ENABLED=true`, lalu jalankan `npm start`. Terminal menampilkan `Hourly Telegram alerts enabled`.
 
-   ```sh
-   npm run telegram:chats
-   ```
+Pengiriman pertama dimulai dari jam berjalan; riwayat lama tidak dikirim. Komputer harus menyala, online, dan server berjalan agar notifikasi tepat waktu. Setelah restart atau bangun dari sleep, jam yang tertunda dikirim berurutan.
 
-   It lists recent chats with their IDs and names. Copy the intended chat's ID into `TELEGRAM_CHAT_ID` in `.env`; preserve any leading minus sign for a group. If no chat appears, send another `/start` and rerun the command. Use a dedicated bot: chat discovery uses Telegram's `getUpdates`, which cannot run while the bot has an outgoing webhook configured.
+Gunakan bot khusus untuk aplikasi ini: pencarian chat memakai `getUpdates`, yang tidak bisa dipakai jika bot memiliki webhook.
 
-5. Send a setup test:
+### Kirim manual
 
-   ```sh
-   npm run telegram:test
-   ```
-
-   You should receive “Apex Mayar: Telegram setup works.” This sends a test message only; it does not change hourly progress.
-
-6. Change `TELEGRAM_ENABLED=true` and start or restart the app:
-
-   ```sh
-   npm start
-   ```
-
-   The terminal should say `Hourly Telegram alerts enabled (Asia/Jakarta).` On first activation, tracking starts with the current hour. For example, starting at 12:35 WIB produces the first check at 13:00 for 12:00–13:00. It does not send older history on first activation.
-
-**Keep the Node process running and the computer awake and online for on-time alerts.** The browser may be closed. A restart or wake from sleep catches up saved, unfinished hourly windows in order. Use automatic startup below to avoid starting the app manually after logging in.
-
-### Manual transaction previews
-
-To preview real transaction notifications manually, use the commands below; no service restart is needed.
+Tidak perlu restart server. Perintah ini mengirim transaksi sungguhan ke chat Telegram.
 
 ```sh
-# Last 60 minutes, ending now (for example, 14:35–15:35)
-npm run telegram:notify
-
-# One hour ending at a specific laptop-local date/time (14:00–15:00)
-npm run telegram:notify -- --at "2026-10-04 15:00"
-
-# Custom range, using the laptop's local timezone
+npm run telegram:notify                                          # 60 menit terakhir
+npm run telegram:notify -- --at "2026-10-04 15:00"               # 14:00 sampai 15:00
 npm run telegram:notify -- --from "2026-10-04 14:00" --to "2026-10-04 15:00"
-
 npm run telegram:notify -- --help
 ```
 
-Dates accept `YYYY-MM-DD HH:mm` or `YYYY-MM-DD HH:mm:ss` (a `T` separator also works). The CLI prints the selected window and laptop timezone before fetching. Input times use the laptop timezone (currently Asia/Tokyo); message times still use `TELEGRAM_TIMEZONE` (Asia/Jakarta/WIB), with the same layout as automatic hourly reports. For example, laptop 14:00–15:00 in Tokyo corresponds to 12:00–13:00 WIB in the message. The start is inclusive and the end is exclusive. Invalid dates and reversed ranges are rejected.
+- Format waktu: `YYYY-MM-DD HH:mm` atau `YYYY-MM-DD HH:mm:ss`, memakai zona waktu laptop. Waktu di pesan tetap memakai `TELEGRAM_TIMEZONE`.
+- Waktu mulai ikut dihitung, waktu akhir tidak.
+- Tetap bisa dipakai saat `TELEGRAM_ENABLED=false`, asalkan API key, token, dan chat ID terisi.
+- Tidak mengubah progres notifikasi per jam. Menjalankannya dua kali berarti mengirim dua kali.
 
-The command sends real successful transactions to the configured Telegram chat. If the range is empty, it prints a notice and sends nothing. It also works when `TELEGRAM_ENABLED=false` as long as all three API/chat settings are present. It does not read or update hourly delivery progress, so you can preview payments already sent by the scheduler; running it twice sends them twice. It can run alongside the service, but uses its own Mayar request queue. Failed scans and sends retry up to `TELEGRAM_MAX_RETRIES` times, resuming at the unsent chunk. If retries run out, it reports the number of confirmed chunks and exits with an error. Rerunning the entire preview command after a partial delivery can repeat messages.
+### Jalan otomatis saat login (macOS)
 
-### Automatic startup on macOS
+| Perintah | Fungsi |
+| --- | --- |
+| `npm run auto:install` | Pasang dan jalankan server setiap login (LaunchAgent) |
+| `npm run auto:status` | Cek status |
+| `npm run auto:disable` | Hentikan dan nonaktifkan |
 
-Run `npm run auto:install` once from the project directory. This installs a per-user LaunchAgent (`~/Library/LaunchAgents/id.apex.mayar-tools.plist`) which starts the app immediately and every time you log in, and restarts it if it exits. The installer can stop an existing `node server.js` instance only after verifying that it belongs to this project. Do not also run `npm start` while the service is active.
+- Log ada di `.data/service.log` dan `.data/service-error.log`.
+- Setelah mengubah kode atau `.env`, jalankan `auto:disable` lalu `auto:install`.
+- Jangan jalankan `npm start` bersamaan dengan layanan ini.
+- Jangan pindahkan folder proyek atau Node.js. Jika pindah, pasang ulang dari lokasi baru.
+- Jika memakai aplikasi desktop, nonaktifkan dulu dengan `npm run auto:disable` agar port tidak bentrok.
+- Layanan berjalan setelah login, berhenti saat sleep, dan tidak berjalan saat laptop mati.
 
-- Check it with `npm run auto:status`, and open <http://localhost:3000> as usual. No Terminal window needs to remain open.
-- Logs are in `.data/service.log` and `.data/service-error.log`.
-- Disable and stop it with `npm run auto:disable`. Re-enable it with `npm run auto:install`.
-- To restart after editing code or `.env`, run `npm run auto:disable` followed by `npm run auto:install`.
-- Keep this project folder and the installed Node executable in place. If either moves, disable the service and install it again from the new location.
+### Jika pengiriman gagal
 
-The service starts **after you log in**, not before login. Sleep suspends execution; after wake the existing process resumes and catches up within roughly a minute once the network is available. Nothing runs while the laptop is shut down, and Telegram alerts cannot be sent during sleep. Use an always-on machine if alerts must arrive every hour even while this laptop is off.
+`TELEGRAM_MAX_RETRIES` (bawaan `3`) adalah jumlah percobaan ulang setelah percobaan pertama, dengan jeda 60 detik atau sesuai permintaan Telegram. Nilai yang diizinkan: `0` sampai `100`.
 
-This uses Apple's [LaunchAgent and KeepAlive mechanism](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html).
-
-Telegram setup references: [creating a bot](https://core.telegram.org/bots/tutorial), [getUpdates](https://core.telegram.org/bots/api#getupdates), [sendMessage](https://core.telegram.org/bots/api#sendmessage).
-
-### Delivery and recovery
-
-Set `TELEGRAM_MAX_RETRIES=3` in `.env` to allow **three retries after the first attempt (four total attempts)** per hourly report or manual command. This is also the default when omitted. Use an integer from `0` (no automatic retries) to `100`. Restart the service after changing it. Retries wait **60 seconds**, or longer when Telegram returns `retry_after`. Both transaction-fetch failures and Telegram-send failures use this budget; Mayar's existing HTTP 429 retries inside each request remain separate.
-
-The hourly retry count and next-attempt time are saved, so restarting or waking the app cannot reset the budget or bypass the wait. Confirmed message chunks are not sent again by subsequent attempts. Once all attempts fail, the report is saved privately in `.data/failed-notifications/`, the failure is logged, and future hourly reports continue. A storage failure pauses progress until the report can be saved, rather than discarding it.
-
-List failed hourly reports, then resend one by the report ID shown:
+Jika semua percobaan gagal, laporan disimpan di `.data/failed-notifications/` dan notifikasi jam berikutnya tetap berjalan. Untuk mengirim ulang:
 
 ```sh
-npm run telegram:retry-failed -- --list
-npm run telegram:retry-failed -- --id REPORT_ID
+npm run telegram:retry-failed -- --list           # lihat laporan yang gagal
+npm run telegram:retry-failed -- --id REPORT_ID   # kirim ulang satu laporan
 ```
 
-Recovery resumes only the unconfirmed chunks of that saved report. If the original scan failed, it fetches that hour again. Recovery has its own fresh retry budget, saves each confirmed chunk, and marks the report recovered on success; running recovery again for a completed report sends nothing. Recovered files remain for reference but disappear from the pending list. The active hourly state is untouched. A `.lock` file prevents concurrent recovery of the same report; if a recovery process is forcibly interrupted, confirm that process has stopped before removing only its `.data/failed-notifications/REPORT_ID.json.lock` file and retrying.
+Hanya bagian yang belum terkirim yang dikirim ulang. Jika proses pengiriman ulang terhenti paksa, pastikan prosesnya sudah berhenti, lalu hapus `.data/failed-notifications/REPORT_ID.json.lock` sebelum mencoba lagi.
 
-- The job reads every page of Mayar's [paid transactions endpoint](https://docs.mayar.id/api-reference-v2/transaction/paidtransaction), filters locally to the exact hour, and deduplicates by underlying payment ID. The amount is Mayar's `credit` (or its `amount` alias). Time is the balance-history record's `createdAt`, not the checkout creation time. Mayar records may appear after settlement; records that become visible only after their hourly window was successfully scanned are not revisited.
-- `.data/telegram-hourly.json` stores the next window, previously sent payment IDs, retry progress, and any pending message chunks. It and the failed-report archives are excluded from Git, written atomically with owner-only file permissions, and never served by the web app. Pending chunks and archives contain customer information. Keep `.data` when restarting or moving the app; do not run multiple app instances against it. Sent IDs are retained to prevent the same payment being announced again after a status transition.
-- Failed scans do not send partial reports. Successful chunks are checkpointed individually so retries and restarts resume the remaining chunks. A long Mayar queue or large report can delay delivery beyond the exact hour.
-- Telegram has no idempotency key for `sendMessage`. A timeout after Telegram accepted a message, or a crash before the delivery checkpoint was saved, can cause that message to be repeated on retry.
-- Missing phone/name/product/amount values display `Not provided`; zero amounts remain zero. Customer and product text is sent as plain text. Exceptionally long individual names/products are shortened to fit message limits.
-- To disable notifications, set `TELEGRAM_ENABLED=false` and restart. Re-enabling catches up from the saved window, including hours while disabled. To intentionally start fresh or change `TELEGRAM_TIMEZONE`, stop the app and move `.data/telegram-hourly.json` to a private backup first. Restarting then tracks only the current hour. A malformed state file or changed timezone stops progress with an error rather than silently discarding pending deliveries.
+<details>
+<summary>Detail teknis notifikasi</summary>
 
-For Telegram error `401`, check the token. For `400` or `403`, check the chat ID, start the bot in the target chat, and check its message permissions. Mayar `401`/`403` indicates an API key problem. The terminal reports failed hourly attempts without printing tokens or customer details.
+- Data diambil dari semua halaman [paid transactions](https://docs.mayar.id/api-reference-v2/transaction/paidtransaction), difilter tepat per jam, dan diduplikasi berdasarkan ID pembayaran. Nominal memakai `credit` (atau `amount`). Waktu memakai `createdAt` riwayat saldo.
+- Transaksi yang baru muncul di Mayar setelah jamnya selesai dipindai tidak dikirim ulang.
+- `.data/telegram-hourly.json` menyimpan jam berikutnya, ID yang sudah terkirim, progres percobaan, dan potongan pesan yang tertunda. File ini dan arsip laporan gagal berisi data pelanggan, disimpan dengan izin khusus pemilik, dan tidak masuk Git.
+- Jumlah percobaan dan waktu percobaan berikutnya disimpan, jadi restart tidak mengulang hitungan. Potongan pesan yang sudah terkirim tidak dikirim lagi.
+- Telegram tidak menjamin pesan tidak ganda: jika koneksi putus setelah Telegram menerima pesan, pesan itu bisa terkirim dua kali saat dicoba ulang.
+- Data kosong ditampilkan sebagai `Not provided`. Nama yang sangat panjang dipotong agar muat.
+- Untuk mematikan: `TELEGRAM_ENABLED=false` lalu restart. Saat dinyalakan lagi, jam yang terlewat ikut dikirim. Untuk mulai dari awal atau mengganti `TELEGRAM_TIMEZONE`, hentikan server dan pindahkan `.data/telegram-hourly.json` ke tempat aman terlebih dahulu.
 
-## Local access
+</details>
 
-The server listens only on `127.0.0.1`, validates the Host header, and serves only explicit routes. API keys remain on the server, and `.env` is ignored by Git. Requests use the production origin `https://api.mayar.id`; `https://api.mayar.io` in the documentation is the sandbox. Add authentication before exposing the app to other computers.
+---
 
-API references: [v1 product list](https://docs.mayar.id/api-reference/product/productpage), [v2 product list](https://docs.mayar.id/api-reference-v2/product/productpage), [product detail](https://docs.mayar.id/api-reference-v2/product/detail), [product transactions](https://docs.mayar.id/api-reference-v2/product/transactions).
+## Cara kerja data
 
-## GitHub Releases dan pembaruan desktop
+- **Batas Mayar:** 50 permintaan per menit per API key ([dokumentasi](https://docs.mayar.id/api-reference/rate-limit)). Semua permintaan memakai satu antrean dengan jeda minimal 1,3 detik. Saat Mayar membalas HTTP 429, antrean menunggu sesuai `Retry-After` dan mencoba ulang paling banyak dua kali. Setiap permintaan dibatasi 20 detik.
+- **Daftar produk** dimuat 50 per halaman dan langsung tampil per halaman. Filter **Published** (bawaan aktif) menampilkan produk berstatus `active` atau `published`. Filter disaring di aplikasi karena parameter `status` dari Mayar tidak menyaring dengan benar.
+- **Jumlah lunas** dihitung dari semua transaksi produk berstatus `paid` atau `settled`, diduplikasi berdasarkan ID pembayaran. Angka `total` dari Mayar tidak dipakai karena terbukti tidak akurat. Produk dengan banyak transaksi butuh waktu lebih lama karena semua halaman harus dibaca.
+- **Detail produk** memakai data yang sama dengan jumlah di tabel, sehingga angkanya selalu cocok. Tabel menampilkan 50 baris dulu; **Tampilkan berikutnya** tidak meminta data baru ke Mayar.
+- **Salin tabel** menyalin produk yang sedang tampil, misalnya `1. Produk A: 65`. Jumlah yang sedang diperbarui disalin dari nilai tersimpan terakhir.
+- **Cache agar cepat:**
+  - Server menyimpan daftar produk, detail, dan transaksi di memori selama 5 menit, sehingga refresh browser tidak memakai kuota Mayar lagi.
+  - Browser menyimpan daftar produk dan jumlah terakhir (hanya ID, nama, status, tanggal dibuat, dan jumlah; tanpa transaksi atau data pelanggan). Saat web dibuka lagi, tabel, pencarian, urutan, dan salin langsung bisa dipakai, dengan keterangan "Menampilkan jumlah tersimpan" selama angka diperbarui.
+- **URL** menyimpan filter (`published=1` atau `0`, dan `product=ID` untuk setiap produk yang dipilih), sehingga tampilan bisa dibagikan atau di-bookmark.
 
-Repository: https://github.com/hersajeng/apex-mayar-tool
+Referensi API: [daftar produk v1](https://docs.mayar.id/api-reference/product/productpage), [detail produk](https://docs.mayar.id/api-reference-v2/product/detail), [transaksi produk](https://docs.mayar.id/api-reference-v2/product/transactions).
 
-Versi tunggal ada pada `package.json` dan harus cocok dengan `package-lock.json`. Web menampilkan versi server yang melayaninya. Preview web berjalan terpisah dengan `npm run preview:web` di port 3001; perubahan workspace tidak mengganti aplikasi di Applications.
+---
 
-Untuk rilis berikutnya:
+## Keamanan dan privasi
 
-1. Jalankan `npm version patch --no-git-tag-version` (atau `minor` sesuai perubahan).
-2. Uji, commit, lalu push perubahan ke `main`.
-3. Buat tag `vX.Y.Z` yang cocok dengan `package.json`, lalu push tag tersebut.
-4. Workflow **Desktop installers** membangun macOS (arm64, x64, dan ZIP universal) dan Windows x64, memeriksa isi paket, lalu menerbitkan installer, blockmap, dan `latest*.yml` bersama-sama ke GitHub Releases setelah kedua build berhasil.
+- Server hanya bisa diakses dari komputer itu sendiri (`127.0.0.1`), memeriksa header Host, dan hanya melayani rute yang ditentukan. Tambahkan autentikasi sebelum membukanya ke komputer lain.
+- API key tidak pernah dikirim ke browser, tidak masuk URL, dan tidak dicatat di log.
+- Di aplikasi desktop, API key dienkripsi dengan Keychain (macOS) atau DPAPI (Windows) dan disimpan di:
+  - macOS: `~/Library/Application Support/Apex Mayar Tools/settings.json`
+  - Windows: `%APPDATA%/Apex Mayar Tools/settings.json`
 
-Workflow manual hanya membuat Actions artifacts, bukan rilis publik. Jangan mengunggah installer ke riwayat Git. Token rilis memakai `github.token` otomatis dengan izin tulis hanya pada job rilis; tidak ada token yang disimpan dalam aplikasi atau source. Repo rilis ini publik agar pengguna bisa memeriksa dan mengunduh tanpa token pribadi.
+  File ini hanya bisa dibuka di akun dan komputer yang sama. Jangan dibagikan.
+- Installer hanya berisi file yang diizinkan. `.env`, `.data/`, tes, dan kode Telegram tidak ikut dikemas.
+- Aplikasi memanggil server produksi `https://api.mayar.id`. Alamat `https://api.mayar.io` di dokumentasi Mayar adalah sandbox.
 
-macOS memakai updater sendiri (`desktop/mac-installer.js`) karena Squirrel.Mac di `electron-updater` memerlukan Developer ID. Setelah pengguna klik **Unduh update**, aplikasi mengunduh ZIP untuk arsitektur Mac tersebut (arm64 atau x64; ZIP universal jika rilis tidak memilikinya) dari rilis, memeriksa ukuran dan SHA-512 terhadap `latest-mac.yml`, mengekstrak dengan `ditto`, lalu memeriksa bundle ID, versi, dan `codesign --verify`. Setelah klik **Pasang & restart**, aplikasi keluar dan helper kecil menukar bundle di Applications (dengan rollback jika gagal), lalu membuka versi baru. Jika aplikasi dijalankan dari DMG, dari App Translocation, atau folder aplikasinya tidak dapat ditulis, launcher kembali ke tombol **Unduh installer** (DMG). Karena itu setiap rilis harus menyertakan ZIP, DMG, dan `latest-mac.yml`. Versi 0.2.0 dan 0.2.1 hanya mencari ZIP universal, sehingga rilis tetap menyertakan `-mac-universal.zip` sampai semua pengguna sudah di 0.2.2 atau lebih baru. Windows menggunakan `electron-updater` dan installer NSIS dengan unduhan/pemasangan atas klik pengguna. Sertifikat penerbit Windows belum dikonfigurasi, sehingga SmartScreen dapat tetap tampil. Paket versi 0.1.0 harus diperbarui sekali lewat installer untuk mendapatkan fitur update.
+---
 
-`.env*`, `.data`, settings pengguna, sertifikat, log, `node_modules`, dan `dist` tidak boleh masuk Git. Periksa daftar file staged dan lakukan pemeriksaan secret sebelum setiap push. Pengguna memasukkan API key sendiri di launcher; jangan menyertakan key dalam installer.
+## Masalah umum
+
+| Gejala | Yang dicoba |
+| --- | --- |
+| Port sedang dipakai | Pilih port lain di launcher, lalu Simpan dan Start. |
+| Mayar menolak akses (401/403) | Periksa API key dan hak aksesnya. |
+| Batas permintaan Mayar tercapai (429) | Tunggu sebentar; aplikasi mencoba ulang sendiri. |
+| API key tersimpan tidak bisa dibuka | Terjadi setelah pindah akun atau komputer. Masukkan ulang key, lalu simpan. |
+| Tombol update berbunyi **Unduh installer** (macOS) | Pindahkan aplikasi ke Applications dan buka dari sana. |
+| Telegram error 401 | Periksa token bot. |
+| Telegram error 400 atau 403 | Periksa chat ID, kirim `/start` ke bot di chat tujuan, dan cek izin kirim pesan. |
