@@ -215,12 +215,12 @@ test('state persists privately on disk and corrupt state is not silently replace
   assert.equal(await store.load(), null);
   await store.save(state());
   assert.deepEqual(await createFileStore(file).load(), state());
-  assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
   await store.archive(state({ failedAt: START + HOUR }));
   const archiveFile = path.join(dir, '.data', 'failed-notifications', `${START}.json`);
   const archived = await createFileStore(archiveFile).load();
   assert.equal(archived.failedAt, START + HOUR);
-  assert.equal((await fs.stat(archiveFile)).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal((await fs.stat(archiveFile)).mode & 0o777, 0o600);
   await store.archive(state({ failedAt: START + 2 * HOUR }));
   assert.equal((await createFileStore(archiveFile).load()).failedAt, START + HOUR);
   await fs.writeFile(file, '{bad json');

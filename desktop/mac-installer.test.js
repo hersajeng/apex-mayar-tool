@@ -11,12 +11,14 @@ const payload = Buffer.from('fake zip payload');
 const sha512 = crypto.createHash('sha512').update(payload).digest('base64');
 const filename = 'Apex-Mayar-Tools-0.3.0-mac-universal.zip';
 const manifest = (size = payload.length, hash = sha512) => `version: 0.3.0\nfiles:\n  - url: ${filename}\n    sha512: ${hash}\n    size: ${size}\n  - url: Apex-Mayar-Tools-0.3.0-mac-universal.dmg\n    sha512: other\n    size: 99\npath: ${filename}\nsha512: ${hash}\n`;
+// The installer only runs on macOS; path assertions use POSIX paths.
+const macOnly = { skip: process.platform === 'win32' && 'macOS-only' };
 const update = { version: '0.3.0', filename, zipUrl: 'https://example.test/zip', manifestUrl: 'https://example.test/latest-mac.yml' };
 const fetchFor = (text, body = payload) => async url => url === update.manifestUrl
   ? { ok: true, text: async () => text }
   : { ok: true, body: (async function* () { yield body.subarray(0, 4); yield body.subarray(4); })() };
 
-test('bundle path and install blockers cover DMG, translocation and read-only installs', () => {
+test('bundle path and install blockers cover DMG, translocation and read-only installs', macOnly, () => {
   const app = '/Applications/Apex Mayar Tools.app';
   assert.equal(bundlePath(`${app}/Contents/MacOS/Apex Mayar Tools`), app);
   assert.equal(bundlePath('/usr/local/bin/node'), null);
@@ -58,7 +60,7 @@ test('download verifies size, checksum and bundle identity before staging', asyn
   assert.deepEqual(fs.readdirSync(tmpdir), [path.basename(staged.work)], 'failed downloads clean up after themselves');
 });
 
-test('install refuses without a staged update and launches a detached helper', () => {
+test('install refuses without a staged update and launches a detached helper', macOnly, () => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'apex-mac-install-'));
   fs.mkdirSync(path.join(work, 'Apex Mayar Tools.app'));
   const spawned = [];
@@ -73,7 +75,7 @@ test('install refuses without a staged update and launches a detached helper', (
   } finally { fs.rmSync(work, { recursive: true, force: true }); }
 });
 
-test('swap helper replaces the installed app and relaunches it', { skip: process.platform === 'win32' }, () => {
+test('swap helper replaces the installed app and relaunches it', macOnly, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'apex-swap-'));
   try {
     const work = path.join(root, 'work');
