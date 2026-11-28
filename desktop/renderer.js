@@ -20,6 +20,7 @@ function render(next) {
   $('status').textContent = labels[state.status];
   $('dot').className = `dot ${state.status}`;
   $('address').textContent = running ? `http://127.0.0.1:${state.port}` : 'Web berjalan di komputer ini.';
+  $('address').classList.toggle('live', running);
   $('apiKey').disabled = locked;
   $('port').disabled = locked;
   $('save').disabled = locked;
@@ -87,7 +88,8 @@ function renderUpdates(update) {
   $('update-progress').hidden = update.status !== 'downloading';
   $('update-progress').value = update.progress;
   $('update-action').hidden = !['available','ready'].includes(update.status);
-  $('update-action').textContent = update.status === 'ready' ? 'Pasang & restart' : update.manual ? 'Unduh installer' : 'Unduh update';
+  $('update-action-label').textContent = update.status === 'ready' ? 'Pasang & restart' : update.manual ? 'Unduh installer' : 'Unduh update';
+  $('update-action').dataset.step = update.status === 'ready' ? 'install' : 'download';
 }
 async function updateAction(action) {
   try {

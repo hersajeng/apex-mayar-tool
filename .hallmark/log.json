@@ -1,0 +1,28 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "cobalt",
+  "axes": "light/grotesk-sans/cool",
+  "hero": "none",
+  "nav": "kept",
+  "footer": "note and quit",
+  "imagery": "icons only",
+  "photos": [],
+  "entry": "desktop/index.html",
+  "fingerprint": "masthead/server-panel/settings-form/updates/footer",
+  "sections": [
+   "masthead",
+   "server panel",
+   "settings",
+   "updates",
+   "footer"
+  ],
+  "signature": "server panel: state as the loudest type, live 127.0.0.1 address on its own ruled row",
+  "waived": [],
+  "prompt": "desktop launcher that starts a local server for a Mayar product and transaction browser",
+  "date": "2026-11-28"
+ }
+]

@@ -7,7 +7,9 @@ const files = [
   'app.js', 'config.js', 'index.html', 'notification-retry.js', 'server.js', 'styles.css',
   'desktop/index.html', 'desktop/launcher.css', 'desktop/main.js', 'desktop/preload.js',
   'desktop/renderer.js', 'desktop/service.js', 'desktop/settings.js', 'desktop/updates.js', 'desktop/mac-installer.js',
-  'desktop/assets/icon.png', 'desktop/assets/trayTemplate.png', 'desktop/assets/trayTemplate@2x.png'
+  'desktop/assets/icon.png', 'desktop/assets/trayTemplate.png', 'desktop/assets/trayTemplate@2x.png',
+  'desktop/tokens.css', 'desktop/base.css',
+  'desktop/assets/fonts/familjen-grotesk-latin-500-normal.woff2', 'desktop/assets/fonts/familjen-grotesk-latin-600-normal.woff2', 'desktop/assets/fonts/ibm-plex-sans-latin-400-normal.woff2', 'desktop/assets/fonts/jetbrains-mono-latin-400-normal.woff2', 'desktop/assets/fonts/familjen-grotesk-OFL.txt', 'desktop/assets/fonts/ibm-plex-sans-OFL.txt', 'desktop/assets/fonts/jetbrains-mono-OFL.txt'
 ];
 // @electron/asar splits lookup paths on path.sep, so use native separators on Windows.
 const native = name => name.split('/').join(path.sep);

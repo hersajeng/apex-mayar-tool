@@ -18,6 +18,7 @@ files:
   - desktop/*.html
   - desktop/*.css
   - desktop/assets/*.png
+  - desktop/assets/fonts/*
   - '!**/*.test.js'
   - '!**/.env*'
   - '!**/.data/**'

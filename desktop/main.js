@@ -113,7 +113,7 @@ else {
     ]));
     window = new BrowserWindow({
       width: 560, height: 850, minWidth: 480, minHeight: 650, show: false,
-      title: 'Apex Mayar Tools', backgroundColor: '#f5f6f8',
+      title: 'Apex Mayar Tools', backgroundColor: '#f8fbfe',
       icon: path.join(__dirname, 'assets', 'icon.png'),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true }
     });
