@@ -30,6 +30,8 @@ Buka [GitHub Releases terbaru](https://github.com/hersajeng/apex-mayar-tool/rele
 | Mac dengan chip Apple (M1, M2, M3, M4) | `Apex-Mayar-Tools-X.Y.Z-mac-arm64.dmg` |
 | Mac dengan prosesor Intel | `Apex-Mayar-Tools-X.Y.Z-mac-x64.dmg` |
 | Windows 64-bit | `Apex-Mayar-Tools-X.Y.Z-win-x64.exe` |
+| Chromebook Intel/AMD, atau Linux 64-bit | `Apex-Mayar-Tools-X.Y.Z-linux-amd64.deb` |
+| Chromebook ARM (MediaTek, Snapdragon) | `Apex-Mayar-Tools-X.Y.Z-linux-arm64.deb` |
 
 Tidak yakin jenis Mac Anda? Buka menu Apple → **About This Mac**, lalu lihat baris **Chip** atau **Processor**.
 
@@ -37,6 +39,7 @@ Tidak yakin jenis Mac Anda? Buka menu Apple → **About This Mac**, lalu lihat b
 
 - **macOS 13 atau lebih baru:** buka DMG, tarik **Apex Mayar Tools** ke **Applications**, lalu buka dari Applications.
 - **Windows:** jalankan installer, ikuti langkahnya, lalu buka dari Start Menu atau shortcut desktop.
+- **Chromebook:** lihat [panduan Chromebook](DESKTOP.md#chromebook). Ringkasnya: aktifkan Linux di Settings, klik dua kali file `.deb` di Files, pilih **Install with Linux**, lalu buka **Apex Mayar Tools** dari Launcher.
 
 Aplikasi ini belum ditandatangani sertifikat Apple atau Microsoft, jadi saat pertama dibuka sistem akan memberi peringatan:
 
@@ -59,7 +62,7 @@ Untuk mengganti API key atau port: **Stop** → ubah → **Simpan pengaturan** �
 
 Klik **Cek update** di launcher. Jika ada versi baru, klik **Unduh update**, tunggu selesai, lalu **Pasang & restart**. API key dan port tidak hilang.
 
-Di macOS, pembaruan otomatis hanya bekerja jika aplikasi dibuka dari folder **Applications**.
+Di macOS, pembaruan otomatis hanya bekerja jika aplikasi dibuka dari folder **Applications**. Di Chromebook dan Linux, **Cek update** membuka unduhan file `.deb` versi baru; pasang file itu dari Files seperti saat pertama kali.
 
 ---
 
@@ -91,6 +94,7 @@ npm run test:desktop           # uji GUI launcher dengan key palsu dan profil se
 ```sh
 npm run dist:mac               # di macOS: DMG + ZIP arm64 dan x64, ZIP universal untuk update
 npm run dist:win               # installer Windows x64 (bisa dari macOS)
+npm run dist:linux             # .deb Linux/Chromebook amd64 dan arm64 (bisa dari macOS)
 npm run verify:desktop         # cek isi setiap paket di dist/
 npm run test:desktop:packaged  # buka aplikasi macOS hasil build, tanpa mengubah pengaturan
 ```
@@ -119,7 +123,7 @@ Rilis dibuat otomatis oleh GitHub Actions saat tag versi di-push.
    git push origin vX.Y.Z
    ```
 
-4. Workflow **Desktop installers** membangun macOS dan Windows, mengecek paket, lalu menerbitkan semua file ke GitHub Releases. Build macOS adalah langkah terlama; pantau progresnya di tab [Actions](https://github.com/hersajeng/apex-mayar-tool/actions).
+4. Workflow **Desktop installers** membangun macOS, Windows, dan Linux/Chromebook, mengecek paket, lalu menerbitkan semua file ke GitHub Releases. Build macOS adalah langkah terlama; pantau progresnya di tab [Actions](https://github.com/hersajeng/apex-mayar-tool/actions).
 
 Yang perlu diketahui:
 
@@ -132,6 +136,7 @@ Yang perlu diketahui:
 ### Cara kerja pembaruan
 
 - **Windows** memakai `electron-updater` dengan installer NSIS.
+- **Linux dan Chromebook** memakai unduhan manual: tombol membuka file `.deb` untuk arsitektur perangkat (`amd64` atau `arm64`). Pemasangan otomatis tidak dipakai karena butuh hak admin di dalam container Linux.
 - **macOS** memakai updater sendiri (`desktop/mac-installer.js`), karena updater bawaan Electron butuh Apple Developer ID. Langkahnya:
   1. Unduh ZIP untuk arsitektur Mac tersebut (arm64 atau x64; universal jika tidak ada).
   2. Cocokkan ukuran dan SHA-512 dengan `latest-mac.yml`.

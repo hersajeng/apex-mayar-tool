@@ -16,6 +16,12 @@ function render(next) {
   const transitioning = ['starting', 'stopping'].includes(state.status);
   const locked = busy || running || transitioning;
   $('app-version').textContent = `v${state.appVersion}`;
+  if (state.platform === 'linux') {
+    $('close-hint').textContent = 'Menutup jendela menghentikan server dan keluar dari aplikasi.';
+  }
+  if (state.keyProtection === 'basic') {
+    $('keyHelpText').textContent = 'Disimpan di akun Linux ini dengan perlindungan dasar, karena tidak ada keyring. Jangan pinjamkan akun ini.';
+  }
   renderUpdates(state.updates);
   $('status').textContent = labels[state.status];
   $('dot').className = `dot ${state.status}`;

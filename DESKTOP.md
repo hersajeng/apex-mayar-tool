@@ -16,6 +16,21 @@ Aplikasi ini menjalankan web Apex Mayar di komputer Anda. Anda hanya perlu insta
 2. Ikuti langkah instalasi; instalasi default hanya untuk akun pengguna Anda.
 3. Buka **Apex Mayar Tools** dari Start Menu atau shortcut desktop.
 
+### Chromebook
+
+Aplikasi berjalan di lingkungan Linux bawaan ChromeOS. Chromebook sekolah atau kantor yang dikelola admin mungkin menonaktifkan Linux; hubungi admin IT jika menu di langkah 1 tidak ada.
+
+1. Buka **Settings → About ChromeOS → Developers → Linux development environment**, klik **Set up**, lalu ikuti langkahnya (sekali saja, perlu beberapa menit).
+2. Pilih file sesuai Chromebook Anda: `…-linux-amd64.deb` untuk prosesor Intel/AMD, `…-linux-arm64.deb` untuk prosesor ARM (MediaTek, Snapdragon). Jika ragu, buka `chrome://system` dan cari **cpu_info**, atau coba `amd64` dulu; jika tidak cocok, pemasangan gagal dengan pesan error dan Anda bisa mencoba file yang lain.
+3. Buka **Files**, klik dua kali file `.deb`, lalu pilih **Install with Linux**.
+4. Buka **Apex Mayar Tools** dari Launcher (folder **Linux apps**), lalu isi API key dan Start seperti biasa. Web terbuka di Chrome.
+
+Bedanya dengan macOS dan Windows:
+
+- Tidak ada ikon di system tray. **Menutup jendela launcher menghentikan server dan keluar dari aplikasi**, jadi biarkan jendela terbuka (boleh diminimalkan) selama web dipakai.
+- Linux di Chromebook tidak punya keyring, sehingga API key disimpan dengan perlindungan dasar di akun Linux tersebut. Jangan pinjamkan akun Chromebook ini.
+- **Cek update** membuka unduhan `.deb` versi baru. Pasang file itu dari Files seperti langkah 3; pengaturan tetap tersimpan.
+
 Build internal ini belum memiliki sertifikat penerbit terverifikasi. Jika macOS menolak membuka aplikasi, setelah mencoba membukanya pilih **System Settings → Privacy & Security → Open Anyway**, hanya setelah memastikan file berasal dari tim Anda. Jika Windows SmartScreen menampilkan peringatan, pilih **More info → Run anyway** untuk file internal yang telah Anda verifikasi. Kebijakan perangkat kantor dapat menonaktifkan pilihan ini; hubungi admin IT. Jangan menonaktifkan proteksi sistem secara global.
 
 ## Mulai menggunakan

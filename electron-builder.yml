@@ -48,6 +48,17 @@ win:
   icon: desktop/assets/icon.png
   target:
     - nsis
+linux:
+  # Chromebooks install Linux apps from a .deb (Settings > Developers > Linux).
+  target:
+    - target: deb
+      arch: [x64, arm64]
+  category: Office
+  executableName: apex-mayar-tools
+  icon: desktop/assets/icon.png
+  maintainer: Apex <hersajeng@users.noreply.github.com>
+  synopsis: Launcher web lokal Apex Mayar Tools
+  artifactName: Apex-Mayar-Tools-${version}-linux-${arch}.${ext}
 nsis:
   oneClick: false
   perMachine: false

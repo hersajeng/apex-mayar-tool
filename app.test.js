@@ -310,3 +310,58 @@ test('overview, quick table search, sorting by count and the CSV export use the 
   assert.equal(csv[0], 'Tanggal (WIB),Pelanggan,Email,Telepon,Metode,Alamat,Nominal,Status,ID transaksi');
   assert.equal(csv[1], `,"'=HYPERLINK(""x"")",a@example.com,'+62812,QRIS,"Jl. A, No ""5""",1000,paid,t1`);
 });
+
+test('"Pilih semua hasil" checks every product the picker search shows, and toggles back', async () => {
+  const elements = new Map([...fs.readFileSync('index.html', 'utf8').matchAll(/id="([^"]+)"/g)].map((match) => [match[1], new Element()]));
+  const byId = id => elements.get(id);
+  const document = new Element('document');
+  document.body = new Element('body');
+  document.getElementById = byId;
+  document.createElement = tag => new Element(tag);
+  document.createElementNS = (_, tag) => new Element(tag);
+  document.createDocumentFragment = () => new Element('fragment');
+  const window = new Element('window');
+  window.location = { href: 'http://localhost:3000/' };
+  window.history = { replaceState: (_, __, url) => { window.location.href = String(url); } };
+  const context = vm.createContext({ document, window, URL, URLSearchParams, AbortController, Intl, setTimeout: () => 0, clearTimeout: () => {},
+    navigator: {}, fetch: () => new Promise(() => {}) });
+  vm.runInContext(fs.readFileSync('app.js', 'utf8'), context);
+  vm.runInContext(`
+    for (const [id, name] of [['a', 'Tryout Kardiologi Desember'], ['b', 'Study Club Kardiologi'], ['c', 'Miniclass Anestesi']]) products.set(id, { id, name, status: 'active', countState: 'pending' });
+    products.set('z', { id: 'z', name: 'Miniclass Kardiologi lama', status: 'closed', countState: 'pending' });
+    renderPicker();
+  `, context);
+  assert.equal(byId('select-results').textContent, 'Pilih semua (3)');
+  byId('product-search').value = 'kardio';
+  vm.runInContext('filterPicker()', context);
+  assert.equal(byId('select-results').textContent, 'Pilih semua hasil (2)', 'the closed product stays out while Published is on');
+  await byId('select-results').emit('click');
+  assert.equal(vm.runInContext("[...selected].sort().join(',')", context), 'a,b');
+  assert.equal(byId('selection-label').textContent, '2 produk dipilih');
+  assert.match(window.location.href, /product=a&product=b/);
+  assert.equal(byId('select-results').textContent, 'Batalkan hasil ini (2)');
+  await byId('select-results').emit('click');
+  assert.equal(vm.runInContext('selected.size', context), 0);
+});
+
+test('unchecking Published brings closed products back into the picker', async () => {
+  const elements = new Map([...fs.readFileSync('index.html', 'utf8').matchAll(/id="([^"]+)"/g)].map((match) => [match[1], new Element()]));
+  const byId = id => elements.get(id);
+  const document = new Element('document');
+  document.body = new Element('body');
+  document.getElementById = byId;
+  document.createElement = tag => new Element(tag);
+  document.createElementNS = (_, tag) => new Element(tag);
+  document.createDocumentFragment = () => new Element('fragment');
+  const window = new Element('window');
+  window.location = { href: 'http://localhost:3000/' };
+  window.history = { replaceState: () => {} };
+  const context = vm.createContext({ document, window, URL, URLSearchParams, AbortController, Intl, setTimeout: () => 0, clearTimeout: () => {},
+    navigator: {}, fetch: () => new Promise(() => {}) });
+  vm.runInContext(fs.readFileSync('app.js', 'utf8'), context);
+  vm.runInContext(`products.set('a', { id: 'a', name: 'Aktif', status: 'active', countState: 'pending' }); products.set('z', { id: 'z', name: 'Tutup', status: 'closed', countState: 'pending' }); renderPicker();`, context);
+  assert.equal(byId('select-results').textContent, 'Pilih semua (1)');
+  byId('published-only').checked = false;
+  await byId('published-only').emit('change', { target: byId('published-only') });
+  assert.equal(byId('select-results').textContent, 'Pilih semua (2)');
+});

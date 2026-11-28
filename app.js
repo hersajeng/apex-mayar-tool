@@ -458,8 +458,10 @@ function filterPicker() {
   const query = byId('product-search').value;
   const ranked = [];
   for (const [id, label] of pickerOptions) {
-    const name = products.get(id).name;
-    const match = searchMatch(name, query);
+    const product = products.get(id);
+    const name = product.name;
+    // With "Published" on, the picker lists only what the table can show.
+    const match = !publishedOnly || isPublished(product) ? searchMatch(name, query) : null;
     label.hidden = !match;
     highlight(label.querySelector('span'), name, match?.marks);
     if (match) ranked.push([match.score, label, match.exact]);
@@ -473,6 +475,7 @@ function filterPicker() {
   if (query.trim()) ranked.sort((a, b) => b[0] - a[0]);
   byId('product-options').append(...ranked.map(([, label]) => label));
   const visible = ranked.length;
+  renderSelectResults(ranked.map(([, label]) => label));
   byId('picker-empty').hidden = visible > 0 && !productsLoading;
   setLoading('picker-empty', productsLoading);
   byId('picker-empty').textContent = productsLoading
@@ -492,6 +495,20 @@ function renderSummary(visible = visibleProducts()) {
   byId('stat-pinned').textContent = statNumber.format(visible.filter(product => pinned.has(product.id)).length);
   const latest = Math.max(0, ...visible.map(product => product.countedAt || 0));
   byId('stat-updated').textContent = latest ? statTime.format(new Date(latest)) : 'Belum ada';
+}
+
+// "Pilih semua" acts on the options the picker search leaves visible.
+let pickerShown = [];
+function renderSelectResults(shown) {
+  pickerShown = shown;
+  const button = byId('select-results');
+  const searching = Boolean(byId('product-search').value.trim());
+  const allChosen = shown.length > 0 && shown.every(label => selected.has(label.querySelector('input').value));
+  button.disabled = !shown.length;
+  button.dataset.mode = allChosen ? 'clear' : 'select';
+  button.textContent = allChosen
+    ? `Batalkan ${searching ? 'hasil ini' : 'semua'} (${shown.length})`
+    : `Pilih ${searching ? 'semua hasil' : 'semua'} (${shown.length})`;
 }
 
 function renderCountStatus() {
@@ -747,16 +764,30 @@ byId('products-body').addEventListener('click', (event) => {
   const button = event.target.closest('[data-product-id]');
   if (button) openDetail(products.get(button.dataset.productId));
 });
+byId('select-results').addEventListener('click', () => {
+  const choose = byId('select-results').dataset.mode !== 'clear';
+  for (const label of pickerShown) {
+    const checkbox = label.querySelector('input');
+    checkbox.checked = choose;
+    if (choose) selected.add(checkbox.value); else selected.delete(checkbox.value);
+  }
+  renderProducts();
+  renderSelectResults(pickerShown);
+  writeFiltersToUrl();
+  void scheduleCounts();
+});
 byId('product-options').addEventListener('change', (event) => {
   const checkbox = event.target;
   if (checkbox.checked) selected.add(checkbox.value);
   else selected.delete(checkbox.value);
+  renderSelectResults(pickerShown);
   renderProducts();
   writeFiltersToUrl();
   void scheduleCounts();
 });
 byId('published-only').addEventListener('change', (event) => {
   publishedOnly = event.target.checked;
+  filterPicker();
   renderProducts();
   writeFiltersToUrl();
   void scheduleCounts();
@@ -916,6 +947,7 @@ byId('product-picker').addEventListener('keydown', (event) => {
 byId('reset-products').addEventListener('click', () => {
   selected.clear();
   for (const label of pickerOptions.values()) label.querySelector('input').checked = false;
+  renderSelectResults(pickerShown);
   renderProducts();
   writeFiltersToUrl();
   void scheduleCounts();

@@ -20,6 +20,9 @@ jobs:
           - os: windows-latest
             script: dist:win
             artifact: Windows-x64
+          - os: ubuntu-latest
+            script: dist:linux
+            artifact: Linux-ChromeOS
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +48,7 @@ jobs:
             dist/*.dmg
             dist/*.zip
             dist/*.exe
+            dist/*.deb
             dist/*.blockmap
             dist/latest*.yml
   release:

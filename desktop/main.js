@@ -15,6 +15,8 @@ else {
   let store;
   let settings = { port: 3000, apiKey: '' };
   let settingsError = '';
+  // Linux without a keyring (the Chromebook Linux container) falls back to basic protection.
+  let keyProtection = 'os';
   let quitting = false;
   let queue = Promise.resolve();
   const service = new LocalService();
@@ -23,7 +25,7 @@ else {
   const labels = { stopped: 'Berhenti', starting: 'Memulai…', running: 'Berjalan', stopping: 'Menghentikan…', error: 'Gagal' };
 
   function snapshot() {
-    return { ...service.state, configuredPort: settings.port, hasApiKey: Boolean(settings.apiKey), settingsError, appVersion: APP_VERSION, updates: updates?.state };
+    return { ...service.state, configuredPort: settings.port, hasApiKey: Boolean(settings.apiKey), settingsError, appVersion: APP_VERSION, updates: updates?.state, platform: process.platform, keyProtection };
   }
 
   function showWindow() {
@@ -105,6 +107,10 @@ else {
       macInstaller: packagedOn('darwin') ? new (require('./mac-installer').MacInstaller)() : null
     });
     updates.on('change', state => { if (state.status === 'error') quitting = false; refresh(); });
+    if (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text') {
+      safeStorage.setUsePlainTextEncryption(true);
+      keyProtection = 'basic';
+    }
     store = new SettingsStore(app.getPath('userData'), safeStorage);
     try { settings = await store.load(); } catch (error) { settingsError = error.message; }
     Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -120,7 +126,13 @@ else {
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
     window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-    window.on('close', event => { if (!quitting) { event.preventDefault(); window.hide(); } });
+    // ChromeOS shows no tray icon for Linux apps, so a hidden window could not be
+    // brought back: on Linux, closing the window stops the server and quits.
+    window.on('close', event => {
+      if (quitting) return;
+      event.preventDefault();
+      if (process.platform === 'linux') app.quit(); else window.hide();
+    });
     window.once('ready-to-show', showWindow);
     const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', process.platform === 'darwin' ? 'trayTemplate.png' : 'icon.png')).resize({ width: 18, height: 18 });
     if (process.platform === 'darwin') icon.setTemplateImage(true);

@@ -54,6 +54,13 @@ class DesktopUpdates extends EventEmitter {
         if (!newer(version,this.version)) return this.update({status:'current',message:'Anda memakai versi terbaru.'});
         const base = `${RELEASES_URL}/download/v${version}/`;
         const published = name => release.assets?.some(item => item.name === name && item.browser_download_url === base + name);
+        if (this.platform === 'linux') {
+          // Debian names the architectures amd64 and arm64.
+          const deb = `Apex-Mayar-Tools-${version}-linux-${this.arch === 'arm64' ? 'arm64' : 'amd64'}.deb`;
+          this.downloadUrl = published(deb) ? base + deb : null;
+          if (!this.downloadUrl) return this.update({status:'empty',message:'Installer Linux versi terbaru belum tersedia. Coba lagi nanti.'});
+          return this.update({status:'available',version,manual:true,message:`Versi ${version} tersedia. Unduh file .deb, lalu buka dari aplikasi Files untuk memasang.`});
+        }
         // Prefer the build for this Mac's architecture; older releases only had universal files.
         const file = ext => [this.arch, 'universal'].map(arch => `Apex-Mayar-Tools-${version}-mac-${arch}.${ext}`).find(published);
         const dmg = file('dmg');

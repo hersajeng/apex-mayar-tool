@@ -100,3 +100,19 @@ test('development app never checks production releases', async () => {
   const updates = new DesktopUpdates({version:'0.2.0',packaged:false,fetchImpl:()=>{throw new Error('unexpected fetch');}});
   assert.equal((await updates.check()).status,'idle');
 });
+
+test('Linux and Chromebook get the .deb for their architecture as a manual download', async () => {
+  const base = `${RELEASES_URL}/download/v0.4.0/`;
+  const assets = ['amd64', 'arm64'].map(arch => `Apex-Mayar-Tools-0.4.0-linux-${arch}.deb`).map(name => ({name,browser_download_url:base+name}));
+  for (const [arch, debArch] of [['x64', 'amd64'], ['arm64', 'arm64']]) {
+    const updates = new DesktopUpdates({version:'0.3.0',packaged:true,platform:'linux',arch,fetchImpl:async()=>response({tag_name:'v0.4.0',assets})});
+    assert.equal(updates.state.manual, true);
+    await updates.check();
+    assert.equal(updates.state.status, 'available');
+    assert.equal(updates.installerUrl(), `${base}Apex-Mayar-Tools-0.4.0-linux-${debArch}.deb`);
+    await assert.rejects(updates.download());
+  }
+  const missing = new DesktopUpdates({version:'0.3.0',packaged:true,platform:'linux',arch:'arm64',fetchImpl:async()=>response({tag_name:'v0.4.0',assets:assets.slice(0,1)})}); // amd64 only
+  await missing.check();
+  assert.equal(missing.state.status, 'empty');
+});
