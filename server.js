@@ -41,7 +41,6 @@ function text(value, max = 500) {
 
 function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_GAP_MS, cacheMs = CACHE_MS }) {
   let nextRequestAt = 0;
-  let queue = Promise.resolve();
   const detailCache = new Map();
   const productPageCache = new Map();
   const transactionCache = new Map();
@@ -50,8 +49,28 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
   let recentCheck = null;
 
   // All endpoints share one queue, including retries and concurrent browser tabs.
-  function request(endpoint, params = {}, signal) {
-    const task = queue.then(async () => {
+  // Requests run one at a time with the shared gap. Someone waiting on screen
+  // (the detail panel, the change check) goes ahead of background counting.
+  const waiting = [];
+  let sequence = 0;
+  let pumping = false;
+  async function pump() {
+    if (pumping) return;
+    pumping = true;
+    while (waiting.length) {
+      waiting.sort((a, b) => b.priority() - a.priority() || a.sequence - b.sequence);
+      const job = waiting.shift();
+      try { job.resolve(await job.run()); } catch (error) { job.reject(error); }
+    }
+    pumping = false;
+  }
+  function request(endpoint, params = {}, signal, priority = () => 0) {
+    const level = typeof priority === 'function' ? priority : () => priority;
+    return new Promise((resolve, reject) => {
+      waiting.push({ run, priority: level, sequence: sequence++, resolve, reject });
+      void pump();
+    });
+    async function run() {
       const url = new URL(endpoint, API_ORIGIN);
       for (const [key, value] of Object.entries(params)) {
         if (value !== undefined) url.searchParams.set(key, String(value));
@@ -84,9 +103,7 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
         }
         return body;
       }
-    });
-    queue = task.catch(() => {});
-    return task;
+    }
   }
 
   // A browser reload within five minutes reuses catalog pages instead of
@@ -100,7 +117,8 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
   }
 
   async function fetchProductPage(page, signal) {
-    const body = await request('/hl/v1/product', { page, pageSize: PAGE_SIZE }, signal);
+    // The list fills before background counting continues.
+    const body = await request('/hl/v1/product', { page, pageSize: PAGE_SIZE }, signal, 1);
     if (!Array.isArray(body.data) || typeof body.hasMore !== 'boolean' ||
         (body.page !== undefined && Number(body.page) !== page) ||
         (body.hasMore && body.data.length === 0)) throw new Error('Invalid product page');
@@ -124,7 +142,7 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
   async function getProduct(id, signal) {
     const cached = detailCache.get(id);
     if (cached && cached.expiresAt > Date.now()) return cached.product;
-    const body = await request(`/hl/v2/products/${encodeURIComponent(id)}`, {}, signal);
+    const body = await request(`/hl/v2/products/${encodeURIComponent(id)}`, {}, signal, 1);
     const product = body.data;
     if (!product || Array.isArray(product) || typeof product !== 'object') throw new Error('Invalid product detail');
     const detail = {
@@ -138,7 +156,7 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
     return detail;
   }
 
-  async function collectTransactions(id, signal) {
+  async function collectTransactions(id, signal, priority = () => 0) {
     // Anything paid after the scan starts is caught by the next change check.
     const countedAt = Date.now();
     const rows = new Map();
@@ -150,7 +168,7 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
       const body = await request(`/hl/v2/products/${encodeURIComponent(id)}/transactions`, {
         limit: PAGE_SIZE, startingAfter: cursor,
         fields: 'id,transactionId,paymentLinkTransactionId,status,createdAt,credit,amount,customer,paymentMethod,customeField'
-      }, signal);
+      }, signal, priority);
       if (!Array.isArray(body.data) || typeof body.hasMore !== 'boolean') throw new Error('Invalid transaction page');
       for (const row of body.data) {
         const status = typeof row?.status === 'string' ? row.status.trim().toLowerCase() : '';
@@ -209,7 +227,7 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
     }
   }
 
-  async function getTransactionSnapshot(id, signal) {
+  async function getTransactionSnapshot(id, signal, priority = 0) {
     signal?.throwIfAborted();
     const cached = transactionCache.get(id);
     if (cached && cached.expiresAt > Date.now()) return cached.data;
@@ -219,9 +237,9 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
     }
     let pending = pendingTransactions.get(id);
     if (!pending || pending.controller.signal.aborted) {
-      pending = { controller: new AbortController(), users: 0 };
+      pending = { controller: new AbortController(), users: 0, priority };
       const task = pending;
-      task.promise = collectTransactions(id, task.controller.signal).then((data) => {
+      task.promise = collectTransactions(id, task.controller.signal, () => task.priority).then((data) => {
         task.controller.signal.throwIfAborted();
         transactionCache.set(id, { data, expiresAt: Date.now() + cacheMs });
         return data;
@@ -232,6 +250,8 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
     }
     // Count and modal requests share the same work. Closing a modal must not
     // cancel another request still waiting for that product's count.
+    // A detail panel joining a background count lifts the remaining pages.
+    pending.priority = Math.max(pending.priority, priority);
     pending.users++;
     let onAbort;
     try {
@@ -257,7 +277,7 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
   }
 
   async function getProductTransactions(id, signal) {
-    return getTransactionSnapshot(id, signal);
+    return getTransactionSnapshot(id, signal, 1);
   }
 
   // Which products received a paid or settled transaction since `since`, read from
@@ -275,7 +295,7 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
       const body = await request('/hl/v2/transactions', {
         startAt, endAt: checkedAt + 60 * 1000, limit: PAGE_SIZE, startingAfter: cursor,
         fields: 'id,status,createdAt,paymentLinkId,paymentLink'
-      }, signal);
+      }, signal, 1);
       if (!Array.isArray(body.data) || typeof body.hasMore !== 'boolean') throw new Error('Invalid transaction page');
       for (const row of body.data) {
         const status = String(row?.status || '').trim().toLowerCase();

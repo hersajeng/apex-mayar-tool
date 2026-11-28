@@ -315,3 +315,21 @@ test('an expired snapshot is confirmed with one shared feed request instead of a
   await client2.getProductPaidCount('p1');
   assert.deepEqual(calls, ['/hl/v2/transactions', '/hl/v2/products/p1/transactions'], 'a product with a new payment is rescanned');
 });
+
+test('the detail panel goes ahead of background counting in the shared queue', async () => {
+  const order = [];
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const client = createMayarClient({ apiKey: 'test-key', requestGapMs: 0, fetchImpl: async (url) => {
+    order.push(url.pathname);
+    if (order.length === 1) await gate;
+    if (url.pathname.endsWith('/transactions')) return json({ hasMore: false, data: [] });
+    return json({ data: { id: 'p9', name: 'Detail' } });
+  } });
+  const counts = ['p1', 'p2', 'p3'].map(id => client.getProductPaidCount(id));
+  await new Promise(resolve => setImmediate(resolve));
+  const detail = client.getProduct('p9');
+  release();
+  await Promise.all([...counts, detail]);
+  assert.deepEqual(order, ['/hl/v2/products/p1/transactions', '/hl/v2/products/p9', '/hl/v2/products/p2/transactions', '/hl/v2/products/p3/transactions']);
+});

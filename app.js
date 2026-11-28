@@ -9,6 +9,8 @@ let countsLoading = false;
 let activeDetail = null;
 let publishedOnly = true;
 let sortOrder = 'newest';
+let tableQuery = '';
+const tableMatches = new Map();
 const pinned = new Set();
 try {
   const saved = JSON.parse(window.localStorage.getItem('apex-pinned-products') || '[]');
@@ -82,7 +84,7 @@ function savePins(notify = false) {
 const foldChar = character => character.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('id');
 function searchMatch(name, query) {
   const words = foldChar(query).trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return { score: 0, marks: new Set() };
+  if (!words.length) return { score: 0, marks: new Set(), exact: true };
   let text = '';
   const origin = [];
   [...name].forEach((character, index) => { for (const folded of foldChar(character)) { text += folded; origin.push(index); } });
@@ -90,6 +92,7 @@ function searchMatch(name, query) {
   const mark = (start, length) => { for (let i = start; i < start + length; i++) marks.add(origin[i]); };
   const atWordStart = index => index === 0 || !/[\p{L}\p{N}]/u.test(text[index - 1]);
   let score = words.length > 1 && text.includes(words.join(' ')) ? 40 : 0;
+  let exact = true;
   for (const word of words) {
     let first = -1, boundary = -1;
     for (let index = text.indexOf(word); index !== -1; index = text.indexOf(word, index + 1)) {
@@ -103,6 +106,7 @@ function searchMatch(name, query) {
       continue;
     }
     if (first !== -1) { score += 18 - first * 0.05; mark(first, word.length); continue; }
+    exact = false;
     let position = 0, gaps = 0;
     for (const character of word) {
       const found = text.indexOf(character, position);
@@ -113,7 +117,7 @@ function searchMatch(name, query) {
     }
     score += 6 - gaps * 0.1;
   }
-  return { score: score - text.length * 0.01, marks };
+  return { score: score - text.length * 0.01, marks, exact };
 }
 function matchesSearch(name, query) {
   return searchMatch(name, query) !== null;
@@ -205,9 +209,9 @@ document.addEventListener('focusout', hideTooltip);
 document.addEventListener('keydown', (event) => { if (event.key === 'Escape') hideTooltip(); });
 // Scrolling keeps a shown tooltip on its element; a pending one still appears.
 window.addEventListener('scroll', () => { if (tooltipTarget && !tooltip.hidden) showTooltip(tooltipTarget); }, true);
-function contentRow(columns, label, loading = false) {
+function contentRow(columns, label, loading = false, compact = false) {
   const row = document.createElement('tr');
-  const content = cell('', 'empty content-state');
+  const content = cell('', compact ? 'empty content-state content-compact' : 'empty content-state');
   content.colSpan = columns;
   const status = document.createElement('div');
   status.className = loading ? 'content-loading' : 'content-empty';
@@ -343,14 +347,35 @@ function cell(value, className = '') {
   return element;
 }
 
+// The quick search narrows the table and, while it has text, orders it by relevance.
 function visibleProducts() {
-  return [...products.values()]
-    .filter((product) => (!publishedOnly || isPublished(product)) &&
-      (!selected.size || selected.has(product.id)))
+  tableMatches.clear();
+  const rows = [...products.values()]
+    .filter((product) => {
+      if ((publishedOnly && !isPublished(product)) || (selected.size && !selected.has(product.id))) return false;
+      if (!tableQuery.trim()) return true;
+      const match = searchMatch(product.name, tableQuery);
+      if (match) tableMatches.set(product.id, match);
+      return Boolean(match);
+    });
+  // Scattered-letter matches only show when no name contains every word outright.
+  const exactOnly = [...tableMatches.values()].some(match => match.exact);
+  return rows
+    .filter(product => !exactOnly || !tableQuery.trim() || tableMatches.get(product.id).exact)
     .sort((a, b) => {
       const pinOrder = Number(pinned.has(b.id)) - Number(pinned.has(a.id));
       if (pinOrder) return pinOrder;
+      if (tableMatches.size) {
+        const relevance = tableMatches.get(b.id).score - tableMatches.get(a.id).score;
+        if (relevance) return relevance;
+      }
       const nameOrder = a.name.localeCompare(b.name, 'id') || a.id.localeCompare(b.id);
+      if (sortOrder === 'paid-desc' || sortOrder === 'paid-asc') {
+        const known = product => Number.isSafeInteger(product.transactionCount) ? product.transactionCount : null;
+        const aCount = known(a), bCount = known(b);
+        if (aCount === null || bCount === null) return aCount === bCount ? nameOrder : aCount === null ? 1 : -1;
+        return (sortOrder === 'paid-desc' ? bCount - aCount : aCount - bCount) || nameOrder;
+      }
       if (sortOrder === 'name-asc') return nameOrder;
       if (sortOrder === 'name-desc') return -nameOrder;
       const aTime = creationTime(a), bTime = creationTime(b);
@@ -376,7 +401,7 @@ function renderProducts() {
     action.append(button);
     const nameCell = cell('');
     const name = document.createElement('span');
-    name.textContent = product.name;
+    highlight(name, product.name, tableMatches.get(product.id)?.marks);
     const pin = document.createElement('button');
     pin.type = 'button';
     pin.className = 'icon-button pin-button';
@@ -394,7 +419,8 @@ function renderProducts() {
     row.append(nameCell, countCell, action);
     fragment.append(row);
   }
-  if (productsLoading) fragment.append(contentRow(3, visible.length ? 'Memuat produk lainnya…' : 'Memuat produk…', true));
+  // With rows on screen, more of the catalog loads in a slim row so nothing jumps when it ends.
+  if (productsLoading) fragment.append(contentRow(3, visible.length ? 'Memuat produk lainnya…' : 'Memuat produk…', true, visible.length > 0));
   else if (!visible.length) fragment.append(contentRow(3, 'Tidak ada produk yang sesuai.'));
   byId('products-body').setAttribute('aria-busy', String(productsLoading));
   byId('products-body').replaceChildren(fragment);
@@ -436,7 +462,12 @@ function filterPicker() {
     const match = searchMatch(name, query);
     label.hidden = !match;
     highlight(label.querySelector('span'), name, match?.marks);
-    if (match) ranked.push([match.score, label]);
+    if (match) ranked.push([match.score, label, match.exact]);
+  }
+  // Scattered-letter matches only show when no name contains every word outright.
+  if (ranked.some(([, , exact]) => exact)) {
+    for (const entry of ranked) if (!entry[2]) entry[1].hidden = true;
+    ranked.splice(0, ranked.length, ...ranked.filter(([, , exact]) => exact));
   }
   // Most relevant first while searching; catalog order otherwise.
   if (query.trim()) ranked.sort((a, b) => b[0] - a[0]);
@@ -448,18 +479,34 @@ function filterPicker() {
     ? 'Memuat produk…' : 'Tidak ada produk yang cocok.';
 }
 
+const statNumber = new Intl.NumberFormat('id-ID');
+const statTime = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+// The overview strip: every figure comes from the rows on screen.
+function renderSummary(visible = visibleProducts()) {
+  const counted = visible.filter(product => Number.isSafeInteger(product.transactionCount));
+  const done = visible.filter(product => product.countState === 'done').length;
+  byId('stat-products').textContent = statNumber.format(visible.length);
+  byId('stat-products-note').textContent = `dari ${statNumber.format(products.size)} produk dimuat`;
+  byId('stat-paid').textContent = counted.length ? statNumber.format(counted.reduce((sum, product) => sum + product.transactionCount, 0)) : visible.length ? '…' : '0';
+  byId('stat-paid-note').textContent = !visible.length ? '' : done === visible.length ? 'Semua produk sudah dihitung' : `${done} dari ${visible.length} produk sudah dihitung`;
+  byId('stat-pinned').textContent = statNumber.format(visible.filter(product => pinned.has(product.id)).length);
+  const latest = Math.max(0, ...visible.map(product => product.countedAt || 0));
+  byId('stat-updated').textContent = latest ? statTime.format(new Date(latest)) : 'Belum ada';
+}
+
 function renderCountStatus() {
   const visible = visibleProducts();
   const failed = visible.filter((product) => product.countState === 'error').length;
   const refreshing = visible.filter((product) => product.countState !== 'done' && product.countState !== 'error' && Number.isSafeInteger(product.transactionCount)).length;
   const done = visible.filter((product) => product.countState === 'done').length;
   const counting = visible.length - done - failed;
-  byId('count-status').textContent = failed ? `${failed} jumlah transaksi gagal dimuat.`
-    : refreshing ? `Menampilkan jumlah tersimpan. Memperbarui ${refreshing} produk…`
-    : counting ? `Menghitung jumlah lunas: ${done} dari ${visible.length} produk` : '';
+  byId('count-status').textContent = failed ? `${failed} jumlah gagal dimuat`
+    : refreshing ? `Memakai jumlah tersimpan, memperbarui ${refreshing}…`
+    : counting ? `Menghitung: ${done} dari ${visible.length} produk` : '';
   const progress = byId('count-progress');
   progress.hidden = !counting;
   progress.value = visible.length ? done / visible.length : 0;
+  renderSummary(visible);
   byId('retry-counts').hidden = failed === 0;
 
 }
@@ -616,6 +663,7 @@ async function loadTransactions(state) {
     const total = state.transactions.length;
     const emails = uniqueEmails(state.transactions);
     byId('copy-emails').disabled = !emails.length;
+    byId('download-transactions').disabled = !total;
     iconButton(byId('copy-emails'), 'copy', `Salin semua email (${emails.length} email unik)`);
     if (!total) byId('transactions-body').replaceChildren(contentRow(transactionColumnCount(), 'Belum ada transaksi lunas.'));
     byId('transaction-status').textContent = state.loaded
@@ -647,6 +695,7 @@ function openDetail(product) {
   byId('transactions-body').replaceChildren();
   renderTransactionHead([]);
   byId('copy-emails').disabled = true;
+  byId('download-transactions').disabled = true;
   iconButton(byId('copy-emails'), 'copy', 'Salin semua email');
   byId('transaction-error').hidden = true;
   byId('more-transactions').hidden = true;
@@ -792,6 +841,59 @@ byId('copy-emails').addEventListener('click', () => {
   if (activeDetail?.transactions) return copyEmails(uniqueEmails(activeDetail.transactions), activeDetail);
 });
 byId('product-sort').value = sortOrder;
+byId('table-search').addEventListener('input', (event) => {
+  tableQuery = event.target.value;
+  renderProducts();
+});
+byId('table-search').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && event.target.value) {
+    event.target.value = '';
+    tableQuery = '';
+    renderProducts();
+    event.preventDefault();
+  }
+});
+// "/" jumps to the table search from anywhere outside a text field.
+document.addEventListener('keydown', (event) => {
+  const typing = event.target?.closest?.('input, select, textarea, [contenteditable="true"]');
+  if (event.key !== '/' || typing || event.metaKey || event.ctrlKey || event.altKey || dialog.open) return;
+  event.preventDefault();
+  byId('table-search').focus();
+});
+
+// CSV of the open product's transactions, as shown in the detail panel.
+function csvCell(value) {
+  let text = String(value ?? '');
+  // Spreadsheet apps run cells that start with these as formulas.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+function transactionsCsv(transactions, columns) {
+  const header = ['Tanggal (WIB)', 'Pelanggan', 'Email', 'Telepon', 'Metode', ...columns.map(column => column.label), 'Nominal', 'Status', 'ID transaksi'];
+  const rows = transactions.map(transaction => {
+    const date = transaction.createdAt == null ? null : new Date(Number(transaction.createdAt));
+    const answers = new Map((transaction.customFields || []).map(field => [field.key, field.value]));
+    return [date && Number.isFinite(date.getTime()) ? dateTime.format(date) : '', transaction.customerName, transaction.customerEmail,
+      transaction.customerPhone, transaction.paymentMethod, ...columns.map(column => answers.get(column.key) ?? ''),
+      transaction.amount ?? '', transaction.status, transaction.id];
+  });
+  return [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+}
+byId('download-transactions').addEventListener('click', () => {
+  const state = activeDetail;
+  if (!state?.transactions) return;
+  const blob = new Blob(['\ufeff', transactionsCsv(state.transactions, state.columns)], { type: 'text/csv;charset=utf-8' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  const name = (products.get(state.id)?.name || 'produk').replace(/[\\/:*?"<>|]+/g, ' ').trim();
+  link.download = `${name} - transaksi lunas.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  showToast(`${state.transactions.length} transaksi diunduh sebagai CSV`);
+});
+
 byId('product-sort').addEventListener('change', event => {
   sortOrder = event.target.value;
   renderProducts();

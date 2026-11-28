@@ -259,3 +259,54 @@ test('search puts whole-word hits first and marks the matched letters; modal cel
   assert.deepEqual(JSON.parse(vm.runInContext(`JSON.stringify(formColumns([{ customFields: [{ key: 'univ', label: 'Asal universitas', value: 'UI' }] }, { customFields: [{ key: 'univ', label: 'x', value: 'ITB' }, { key: 'year', label: 'Angkatan', value: '2020' }] }]))`, context)),
     [{ key: 'univ', label: 'Asal universitas' }, { key: 'year', label: 'Angkatan' }]);
 });
+
+test('overview, quick table search, sorting by count and the CSV export use the rows on screen', async () => {
+  const elements = new Map([...fs.readFileSync('index.html', 'utf8').matchAll(/id="([^"]+)"/g)].map((match) => [match[1], new Element()]));
+  const byId = id => elements.get(id);
+  const document = new Element('document');
+  document.body = new Element('body');
+  document.getElementById = byId;
+  document.createElement = tag => new Element(tag);
+  document.createElementNS = (_, tag) => new Element(tag);
+  document.createDocumentFragment = () => new Element('fragment');
+  const window = new Element('window');
+  window.location = { href: 'http://localhost:3000/' };
+  window.history = { replaceState: () => {} };
+  const context = vm.createContext({ document, window, URL, URLSearchParams, AbortController, Intl, setTimeout: () => 0, clearTimeout: () => {},
+    navigator: {}, fetch: () => new Promise(() => {}) });
+  vm.runInContext(fs.readFileSync('app.js', 'utf8'), context);
+  vm.runInContext(`
+    products.set('a', { id: 'a', name: 'Tryout Kardiologi Desember', status: 'active', transactionCount: 12, countState: 'done', countedAt: Date.UTC(2026, 10, 28, 7, 30) });
+    products.set('b', { id: 'b', name: 'Study Club Kardiologi', status: 'active', transactionCount: 40, countState: 'done', countedAt: Date.UTC(2026, 10, 28, 6, 0) });
+    products.set('c', { id: 'c', name: 'Miniclass Anestesi', status: 'active', transactionCount: null, countState: 'pending' });
+    products.set('d', { id: 'd', name: 'Draft lama', status: 'closed', transactionCount: 99, countState: 'done' });
+    products.set('e', { id: 'e', name: 'Kelas Radiologi Online', status: 'active', transactionCount: 0, countState: 'done' });
+    renderProducts();
+  `, context);
+  assert.equal(byId('stat-products').textContent, '4');
+  assert.equal(byId('stat-products-note').textContent, 'dari 5 produk dimuat');
+  assert.equal(byId('stat-paid').textContent, '52', 'only products on screen, closed ones excluded by the Published filter');
+  assert.equal(byId('stat-paid-note').textContent, '3 dari 4 produk sudah dihitung');
+  assert.match(byId('stat-updated').textContent, /28 Nov.*14[.:]30/, 'latest count time in WIB');
+  byId('product-sort').value = 'paid-desc';
+  await byId('product-sort').emit('change');
+  assert.equal(vm.runInContext("visibleProducts().map(p => p.id).join(',')", context), 'b,a,e,c', 'unknown counts sort last');
+  byId('product-sort').value = 'paid-asc';
+  await byId('product-sort').emit('change');
+  assert.equal(vm.runInContext("visibleProducts().map(p => p.id).join(',')", context), 'e,a,b,c');
+  byId('table-search').value = 'kardio';
+  await byId('table-search').emit('input');
+  assert.equal(vm.runInContext("visibleProducts().map(p => p.id).join(',')", context), 'a,b', 'search narrows and orders by relevance; "Kelas Radiologi" matches kardio only by scattered letters and stays hidden');
+  byId('table-search').value = 'krdlg';
+  await byId('table-search').emit('input');
+  assert.equal(vm.runInContext("visibleProducts().map(p => p.id).sort().join(',')", context), 'a,b,e', 'abbreviations still work when nothing matches outright');
+  assert.equal(byId('stat-products').textContent, '3');
+  await byId('table-search').emit('keydown', { key: 'Escape', preventDefault() {} });
+  assert.equal(byId('table-search').value, '');
+  assert.equal(vm.runInContext('visibleProducts().length', context), 4);
+  const csv = vm.runInContext(`transactionsCsv([
+    { createdAt: null, customerName: '=HYPERLINK("x")', customerEmail: 'a@example.com', customerPhone: '+62812', paymentMethod: 'QRIS', amount: 1000, status: 'paid', id: 't1', customFields: [{ key: 'u', value: 'Jl. A, No "5"' }] }
+  ], [{ key: 'u', label: 'Alamat' }])`, context).split('\r\n');
+  assert.equal(csv[0], 'Tanggal (WIB),Pelanggan,Email,Telepon,Metode,Alamat,Nominal,Status,ID transaksi');
+  assert.equal(csv[1], `,"'=HYPERLINK(""x"")",a@example.com,'+62812,QRIS,"Jl. A, No ""5""",1000,paid,t1`);
+});

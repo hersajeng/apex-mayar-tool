@@ -11,15 +11,34 @@
   <body>
     <header class="topbar">
       <div class="topbar-inner">
-        <span class="wordmark"><img src="/icon.png" width="24" height="24" alt="">Apex Mayar Tools</span>
+        <nav class="crumbs" aria-label="Lokasi">
+          <span class="wordmark"><img src="/icon.png" width="22" height="22" alt="">Apex Mayar Tools</span>
+          <span class="crumb-sep" aria-hidden="true">/</span>
+          <h1>Produk & transaksi</h1>
+        </nav>
         <span class="app-version" aria-label="Versi aplikasi">v__APP_VERSION__</span>
       </div>
     </header>
     <main class="page">
-      <h1>Produk & transaksi</h1>
+      <section class="overview" aria-label="Ringkasan">
+        <dl class="stats">
+          <div class="stat"><dt>Produk tampil</dt><dd id="stat-products">…</dd><p id="stat-products-note" class="stat-note"></p></div>
+          <div class="stat"><dt>Total transaksi lunas</dt><dd id="stat-paid">…</dd><p id="count-status" class="stat-note stat-status" role="status"></p><p id="stat-paid-note" class="stat-note"></p></div>
+          <div class="stat"><dt>Dipin</dt><dd id="stat-pinned">0</dd><p class="stat-note">Selalu di baris teratas</p></div>
+          <div class="stat"><dt>Terakhir dihitung</dt><dd id="stat-updated">…</dd><p id="stat-updated-note" class="stat-note">Waktu WIB</p></div>
+        </dl>
+        <progress id="count-progress" class="overview-progress" max="1" value="0" aria-hidden="true" hidden></progress>
+      </section>
+
       <div class="toolbar">
         <div class="filters">
           <div class="filter-fields">
+            <label class="table-search" for="table-search">
+              <span class="sr-only">Cari di tabel</span>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              <input type="search" id="table-search" placeholder="Cari produk di tabel" autocomplete="off">
+              <kbd aria-hidden="true">/</kbd>
+            </label>
             <label class="status-filter" for="published-only"><input type="checkbox" id="published-only" checked> Published</label>
             <details class="product-picker" id="product-picker">
               <summary id="selection-label">Semua produk</summary>
@@ -41,6 +60,8 @@
             <select id="product-sort">
               <option value="newest">Terbaru dibuat</option>
               <option value="oldest">Terlama dibuat</option>
+              <option value="paid-desc">Lunas terbanyak</option>
+              <option value="paid-asc">Lunas tersedikit</option>
               <option value="name-asc">Nama, A ke Z</option>
               <option value="name-desc">Nama, Z ke A</option>
             </select>
@@ -50,27 +71,21 @@
       </div>
 
       <section class="ledger" aria-labelledby="results-title">
-        <div class="results-heading">
-          <h2 id="results-title">Daftar produk</h2>
-          <div class="progress-line">
-            <p id="count-status" class="hint" role="status"></p>
-            <progress id="count-progress" max="1" value="0" aria-hidden="true" hidden></progress>
-          </div>
-          <p class="period" id="product-status" role="status"></p>
-        </div>
+        <h2 id="results-title" class="sr-only">Daftar produk</h2>
+        <p class="period" id="product-status" role="status"></p>
         <p id="product-error" class="alert" role="alert" hidden></p>
         <button id="retry-products" class="secondary retry" type="button" hidden>Coba lagi</button>
         <button id="retry-counts" class="secondary retry" type="button" hidden>Coba lagi jumlah yang gagal</button>
         <div class="table-scroll">
           <table>
-            <thead><tr><th scope="col">Produk</th><th scope="col" class="numeric" title="Transaksi paid atau settled">Lunas</th><th scope="col" class="actions">Detail</th></tr></thead>
+            <thead><tr><th scope="col">Produk</th><th scope="col" class="numeric" title="Transaksi paid atau settled">Lunas</th><th scope="col" class="actions"><span class="sr-only">Detail</span></th></tr></thead>
             <tbody id="products-body"><tr><td colspan="3" class="empty">Memuat daftar produk…</td></tr></tbody>
           </table>
         </div>
       </section>
       <noscript><p class="alert">Aktifkan JavaScript untuk memuat produk dan membuka detail transaksi.</p></noscript>
     </main>
-    <dialog id="product-dialog" aria-labelledby="detail-title">
+    <dialog id="product-dialog" class="drawer keep-motion" aria-labelledby="detail-title">
       <div class="modal-header">
         <div class="modal-heading"><h2 id="detail-title">Detail produk</h2><p id="detail-meta" class="modal-description" role="status"></p></div>
         <form method="dialog"><button id="close-detail" class="icon-button" autofocus>Tutup</button></form>
@@ -78,8 +93,11 @@
       <div class="modal-body">
         <button id="retry-detail" type="button" class="secondary retry" hidden>Coba lagi detail produk</button>
         <div class="email-toolbar">
-          <p id="transaction-total" role="status">Total transaksi lunas: Menghitung…</p>
-          <p id="transaction-status" class="hint transaction-pagination" role="status"></p>
+          <div class="drawer-summary">
+            <p id="transaction-total" role="status">Total transaksi lunas: Menghitung…</p>
+            <p id="transaction-status" class="hint transaction-pagination" role="status"></p>
+          </div>
+          <button id="download-transactions" type="button" class="secondary" disabled>Unduh CSV</button>
         </div>
         <p id="transaction-error" class="alert" role="alert" hidden></p>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Rincian transaksi lunas">
