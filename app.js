@@ -76,19 +76,65 @@ function savePins(notify = false) {
   }
 }
 
-// Subsequence matching supports compact abbreviations without requiring adjacent letters.
-function matchesSearch(name, query) {
-  const normalize = value => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('id');
-  const text = normalize(name);
-  return normalize(query).trim().split(/\s+/).every(word => {
-    let position = 0;
-    for (const character of word) {
-      position = text.indexOf(character, position);
-      if (position === -1) return false;
-      position++;
+// Search ranks whole-word and prefix hits above scattered letters, and reports
+// which characters matched so the picker can highlight them. Each query word must
+// match in order; compact abbreviations ("trynov") still match as a subsequence.
+const foldChar = character => character.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('id');
+function searchMatch(name, query) {
+  const words = foldChar(query).trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return { score: 0, marks: new Set() };
+  let text = '';
+  const origin = [];
+  [...name].forEach((character, index) => { for (const folded of foldChar(character)) { text += folded; origin.push(index); } });
+  const marks = new Set();
+  const mark = (start, length) => { for (let i = start; i < start + length; i++) marks.add(origin[i]); };
+  const atWordStart = index => index === 0 || !/[\p{L}\p{N}]/u.test(text[index - 1]);
+  let score = words.length > 1 && text.includes(words.join(' ')) ? 40 : 0;
+  for (const word of words) {
+    let first = -1, boundary = -1;
+    for (let index = text.indexOf(word); index !== -1; index = text.indexOf(word, index + 1)) {
+      if (first === -1) first = index;
+      if (atWordStart(index)) { boundary = index; break; }
     }
-    return true;
+    if (boundary !== -1) {
+      const wholeWord = !/[\p{L}\p{N}]/u.test(text[boundary + word.length] || ' ');
+      score += (boundary === 0 ? 40 : 30) + (wholeWord ? 8 : 0) - boundary * 0.05;
+      mark(boundary, word.length);
+      continue;
+    }
+    if (first !== -1) { score += 18 - first * 0.05; mark(first, word.length); continue; }
+    let position = 0, gaps = 0;
+    for (const character of word) {
+      const found = text.indexOf(character, position);
+      if (found === -1) return null;
+      gaps += found - position;
+      marks.add(origin[found]);
+      position = found + 1;
+    }
+    score += 6 - gaps * 0.1;
+  }
+  return { score: score - text.length * 0.01, marks };
+}
+function matchesSearch(name, query) {
+  return searchMatch(name, query) !== null;
+}
+function highlight(target, name, marks) {
+  if (!marks?.size) { target.replaceChildren(); target.textContent = name; return; }
+  const nodes = [];
+  let run = '', marked = false;
+  const flush = () => {
+    if (!run) return;
+    const part = document.createElement(marked ? 'mark' : 'span');
+    part.textContent = run;
+    nodes.push(part);
+    run = '';
+  };
+  [...name].forEach((character, index) => {
+    if (marks.has(index) !== marked) { flush(); marked = !marked; }
+    run += character;
   });
+  flush();
+  target.replaceChildren(...nodes);
 }
 
 const iconPaths = {
@@ -107,11 +153,58 @@ function icon(name) {
   svg.append(path);
   return svg;
 }
-function iconButton(button, name, label) {
+function iconButton(button, name, label, tip = label) {
   button.replaceChildren(icon(name));
   button.setAttribute('aria-label', label);
-  button.title = label;
+  button.dataset.tooltip = tip;
 }
+
+// One shared tooltip for controls and values without visible text: after a short
+// pause on hover, at once on keyboard focus. It sits in the open dialog when the
+// target is inside one, so the dialog's top layer does not cover it.
+const tooltip = document.createElement('div');
+tooltip.className = 'tooltip';
+tooltip.setAttribute('aria-hidden', 'true');
+tooltip.hidden = true;
+let tooltipTimer = 0;
+let tooltipTarget = null;
+function hideTooltip() {
+  clearTimeout(tooltipTimer);
+  tooltipTarget = null;
+  tooltip.hidden = true;
+}
+function showTooltip(target) {
+  if (!target.isConnected || !target.dataset.tooltip) return;
+  (target.closest('dialog') || document.body).append(tooltip);
+  tooltip.textContent = target.dataset.tooltip;
+  tooltip.hidden = false;
+  const anchor = target.getBoundingClientRect();
+  const box = tooltip.getBoundingClientRect();
+  let top = anchor.top - box.height - 8;
+  if (top < 8) top = anchor.bottom + 8;
+  const left = Math.max(8, Math.min(anchor.left + anchor.width / 2 - box.width / 2, window.innerWidth - box.width - 8));
+  tooltip.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+}
+document.addEventListener('pointerover', (event) => {
+  const target = event.target.closest?.('[data-tooltip]');
+  if (target === tooltipTarget) return;
+  hideTooltip();
+  if (!target || event.pointerType === 'touch') return;
+  tooltipTarget = target;
+  tooltipTimer = setTimeout(() => showTooltip(target), 450);
+});
+document.addEventListener('pointerout', (event) => {
+  if (tooltipTarget && !tooltipTarget.contains(event.relatedTarget)) hideTooltip();
+});
+document.addEventListener('focusin', (event) => {
+  const target = event.target.closest?.('[data-tooltip]');
+  hideTooltip();
+  if (target?.matches(':focus-visible')) { tooltipTarget = target; showTooltip(target); }
+});
+document.addEventListener('focusout', hideTooltip);
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') hideTooltip(); });
+// Scrolling keeps a shown tooltip on its element; a pending one still appears.
+window.addEventListener('scroll', () => { if (tooltipTarget && !tooltip.hidden) showTooltip(tooltipTarget); }, true);
 function contentRow(columns, label, loading = false) {
   const row = document.createElement('tr');
   const content = cell('', 'empty content-state');
@@ -275,7 +368,7 @@ function renderProducts() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'icon-button';
-    iconButton(button, 'list', `Lihat transaksi ${product.name}`);
+    iconButton(button, 'list', `Lihat transaksi ${product.name}`, 'Lihat transaksi');
     button.dataset.productId = product.id;
     button.setAttribute('aria-haspopup', 'dialog');
     button.setAttribute('aria-controls', 'product-dialog');
@@ -287,7 +380,7 @@ function renderProducts() {
     const pin = document.createElement('button');
     pin.type = 'button';
     pin.className = 'icon-button pin-button';
-    iconButton(pin, 'pin', `${pinned.has(product.id) ? 'Lepas pin' : 'Pin'} ${product.name}`);
+    iconButton(pin, 'pin', `${pinned.has(product.id) ? 'Lepas pin' : 'Pin'} ${product.name}`, pinned.has(product.id) ? 'Lepas pin' : 'Pin ke atas');
     pin.dataset.pinId = product.id;
     pin.setAttribute('aria-pressed', String(pinned.has(product.id)));
     pin.setAttribute('aria-label', `${pinned.has(product.id) ? 'Lepas pin' : 'Pin'} ${product.name}`);
@@ -336,12 +429,19 @@ function renderPicker() {
 }
 
 function filterPicker() {
-  const query = byId('product-search').value.trim().toLocaleLowerCase('id');
-  let visible = 0;
+  const query = byId('product-search').value;
+  const ranked = [];
   for (const [id, label] of pickerOptions) {
-    label.hidden = !matchesSearch(products.get(id).name, query);
-    if (!label.hidden) visible++;
+    const name = products.get(id).name;
+    const match = searchMatch(name, query);
+    label.hidden = !match;
+    highlight(label.querySelector('span'), name, match?.marks);
+    if (match) ranked.push([match.score, label]);
   }
+  // Most relevant first while searching; catalog order otherwise.
+  if (query.trim()) ranked.sort((a, b) => b[0] - a[0]);
+  byId('product-options').append(...ranked.map(([, label]) => label));
+  const visible = ranked.length;
   byId('picker-empty').hidden = visible > 0 && !productsLoading;
   setLoading('picker-empty', productsLoading);
   byId('picker-empty').textContent = productsLoading
@@ -478,7 +578,7 @@ async function loadTransactions(state) {
   if (state.loading || (state.transactions && state.loaded >= state.transactions.length)) return;
   state.loading = true;
   byId('transactions-body').setAttribute('aria-busy', 'true');
-  if (!state.loaded) byId('transactions-body').replaceChildren(contentRow(6, 'Memuat transaksi…', true));
+  if (!state.loaded) byId('transactions-body').replaceChildren(contentRow(transactionColumnCount(), 'Memuat transaksi…', true));
   const more = byId('more-transactions');
   more.disabled = true;
   byId('transaction-error').hidden = true;
@@ -491,6 +591,8 @@ async function loadTransactions(state) {
         throw new Error('Jumlah transaksi tidak sesuai dengan rinciannya. Coba lagi.');
       }
       state.transactions = data.transactions;
+      state.columns = formColumns(data.transactions);
+      renderTransactionHead(state.columns);
       updateProductCount(state.id, data.transactionCount, data.countedAt);
     }
     if (!state.loaded) byId('transactions-body').replaceChildren();
@@ -501,10 +603,12 @@ async function loadTransactions(state) {
       const when = date && Number.isFinite(date.getTime()) ? dateTime.format(date) : '—';
       const statusCell = cell('');
       statusCell.append(statusBadge(transaction.status));
-      row.append(cell(when), cell(transaction.id || '—', 'mono'),
-        cell(transaction.customerName || '—'), emailCell(transaction.customerEmail),
+      const answers = new Map((transaction.customFields || []).map(field => [field.key, field.value]));
+      row.append(cell(when), cell(transaction.customerName || '—'), emailCell(transaction.customerEmail),
+        cell(transaction.customerPhone || '—', 'phone'), cell(paymentLabel(transaction.paymentMethod)),
+        ...state.columns.map(column => clippedCell(answers.get(column.key))),
         cell(transaction.amount == null ? '—' : rupiah.format(Number(transaction.amount)), 'numeric'),
-        statusCell);
+        statusCell, idCell(transaction.id));
       fragment.append(row);
       state.loaded++;
     }
@@ -513,7 +617,7 @@ async function loadTransactions(state) {
     const emails = uniqueEmails(state.transactions);
     byId('copy-emails').disabled = !emails.length;
     iconButton(byId('copy-emails'), 'copy', `Salin semua email (${emails.length} email unik)`);
-    if (!total) byId('transactions-body').replaceChildren(contentRow(6, 'Belum ada transaksi lunas.'));
+    if (!total) byId('transactions-body').replaceChildren(contentRow(transactionColumnCount(), 'Belum ada transaksi lunas.'));
     byId('transaction-status').textContent = state.loaded
       ? `${state.loaded} dari ${total} transaksi`
       : '';
@@ -521,7 +625,7 @@ async function loadTransactions(state) {
     more.hidden = state.loaded === total;
   } catch (error) {
     if (state.controller.signal.aborted || activeDetail !== state) return;
-    if (!state.loaded) byId('transactions-body').replaceChildren(contentRow(6, 'Transaksi belum dapat dimuat. Coba lagi.'));
+    if (!state.loaded) byId('transactions-body').replaceChildren(contentRow(transactionColumnCount(), 'Transaksi belum dapat dimuat. Coba lagi.'));
     byId('transaction-error').textContent = error.message;
     byId('transaction-error').hidden = false;
     byId('transaction-status').textContent = `${state.loaded} transaksi lunas ditampilkan. Pengambilan belum selesai.`;
@@ -535,12 +639,13 @@ async function loadTransactions(state) {
 
 function openDetail(product) {
   dismissToast(true);
-  const state = { id: product.id, controller: new AbortController(), transactions: null, loaded: 0, loading: false };
+  const state = { id: product.id, controller: new AbortController(), transactions: null, columns: [], loaded: 0, loading: false };
   activeDetail?.controller.abort();
   activeDetail = state;
   byId('detail-title').textContent = product.name;
   byId('transaction-total').textContent = product.countState === 'done' ? `${countLabel(product)} transaksi lunas` : 'Transaksi lunas';
   byId('transactions-body').replaceChildren();
+  renderTransactionHead([]);
   byId('copy-emails').disabled = true;
   iconButton(byId('copy-emails'), 'copy', 'Salin semua email');
   byId('transaction-error').hidden = true;
@@ -607,6 +712,61 @@ byId('published-only').addEventListener('change', (event) => {
   writeFiltersToUrl();
   void scheduleCounts();
 });
+// One column per checkout form field the product's buyers answered, at most eight.
+function formColumns(transactions) {
+  const columns = new Map();
+  for (const transaction of transactions) {
+    for (const field of transaction.customFields || []) {
+      if (field?.key && !columns.has(field.key)) columns.set(field.key, field.label || field.key);
+    }
+  }
+  return [...columns].slice(0, 8).map(([key, label]) => ({ key, label }));
+}
+function renderTransactionHead(columns) {
+  const head = byId('transactions-head');
+  for (const th of [...head.children]) if (th.dataset?.formColumn) th.remove();
+  byId('nominal-head').before?.(...columns.map(column => {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.dataset.formColumn = column.key;
+    th.textContent = column.label;
+    if (column.label.length > 28) { th.className = 'clipped-head'; th.dataset.tooltip = column.label; }
+    return th;
+  }));
+}
+function transactionColumnCount() {
+  return byId('transactions-head').children.length || 8;
+}
+function paymentLabel(method) {
+  const value = String(method || '').trim();
+  return value ? value.replace(/_/g, ' ') : '—';
+}
+// Long answers are cut to one line; the full text is in the tooltip.
+function clippedCell(value) {
+  const text = String(value ?? '').trim();
+  const element = cell('');
+  const content = document.createElement('span');
+  content.textContent = text || '—';
+  if (text.length > 32) { content.className = 'clipped'; content.dataset.tooltip = text; content.tabIndex = 0; }
+  element.append(content);
+  return element;
+}
+// IDs are rarely needed: show the start, the whole ID on hover or focus.
+function idCell(id) {
+  const value = String(id || '').trim();
+  const element = cell('');
+  const content = document.createElement('span');
+  content.className = 'mono';
+  content.textContent = value.length > 12 ? `${value.slice(0, 8)}…` : value || '—';
+  if (value.length > 12) {
+    content.className = 'mono id-short';
+    content.dataset.tooltip = value;
+    content.tabIndex = 0;
+    content.setAttribute('aria-label', `ID transaksi ${value}`);
+  }
+  element.append(content);
+  return element;
+}
 function emailCell(email) {
   const element = cell('');
   const value = String(email || '').trim();
@@ -617,7 +777,7 @@ function emailCell(email) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'icon-button copy-email';
-    iconButton(button, 'copy', `Salin email ${value}`);
+    iconButton(button, 'copy', `Salin email ${value}`, 'Salin email');
     button.dataset.email = value;
     button.setAttribute('aria-label', `Salin email ${value}`);
     element.append(button);
@@ -704,13 +864,14 @@ dialog.addEventListener('click', (event) => {
   if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
 });
 for (const [id, name, label] of [['reset-products', 'reset', 'Hapus pilihan produk'], ['close-detail', 'close', 'Tutup detail'], ['copy-emails', 'copy', 'Salin semua email']]) iconButton(byId(id), name, label);
+document.addEventListener('click', hideTooltip);
 {
   const copyLabel = document.createElement('span');
   copyLabel.textContent = 'Salin tabel';
   byId('copy-products').replaceChildren(icon('copy'), copyLabel);
 }
 byId('toast-close').addEventListener('click', () => dismissToast());
-iconButton(byId('toast-close'), 'close', 'Tutup notifikasi');
+iconButton(byId('toast-close'), 'close', 'Tutup notifikasi', 'Tutup');
 window.addEventListener('popstate', readFiltersFromUrl);
 renderPicker();
 freshness = checkFreshness();

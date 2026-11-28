@@ -229,3 +229,33 @@ test('saved counts for unchanged products are kept; only changed products are re
   const saved = JSON.parse(storage.get('apex-catalog-cache')).products;
   assert.deepEqual(saved.map(p => [p.id, p.transactionCount, p.countedAt]), [['p1', 40, 9000], ['p2', 8, 9500]]);
 });
+
+test('search puts whole-word hits first and marks the matched letters; modal cells shorten IDs', () => {
+  const elements = new Map([...fs.readFileSync('index.html', 'utf8').matchAll(/id="([^"]+)"/g)].map((match) => [match[1], new Element()]));
+  const document = new Element('document');
+  document.body = new Element('body');
+  document.getElementById = id => elements.get(id);
+  document.createElement = tag => new Element(tag);
+  document.createElementNS = (_, tag) => new Element(tag);
+  document.createDocumentFragment = () => new Element('fragment');
+  const window = new Element('window');
+  window.location = { href: 'http://localhost:3000/' };
+  window.history = { replaceState: () => {} };
+  const context = vm.createContext({ document, window, URL, URLSearchParams, AbortController, Intl, setTimeout: () => 0, clearTimeout: () => {},
+    navigator: {}, fetch: () => new Promise(() => {}) });
+  vm.runInContext(fs.readFileSync('app.js', 'utf8'), context);
+  const rank = (names, query) => JSON.parse(vm.runInContext(`JSON.stringify(${JSON.stringify(names)}.map(n => [n, searchMatch(n, ${JSON.stringify(query)})]).filter(([, m]) => m).sort((a, b) => b[1].score - a[1].score).map(([n]) => n))`, context));
+  assert.deepEqual(rank(['Miniclass Anestesi Maret 2026', 'Kelas Intensif Obgyn', 'Tryout Mata November 2026', 'Paket Matahari'], 'mata'),
+    ['Tryout Mata November 2026', 'Paket Matahari', 'Miniclass Anestesi Maret 2026']);
+  assert.deepEqual(rank(['Study Club Kardiologi', 'Tryout Kardiologi Desember', 'Kardiologi'], 'kardio'), ['Kardiologi', 'Tryout Kardiologi Desember', 'Study Club Kardiologi']);
+  assert.equal(vm.runInContext("[...searchMatch('Tryout Mata November', 'mata').marks].join(',')", context), '7,8,9,10');
+  assert.equal(vm.runInContext("[...searchMatch('Ujian Śkolah', 'skol').marks].join(',')", context), '6,7,8,9', 'accents fold but marks map to the original letters');
+  assert.equal(vm.runInContext("searchMatch('Tryout Mata November', 'novtry')", context), null);
+  const id = vm.runInContext("idCell('a5520d74-68e7-460f-801b-ab7ce3c7c218').children[0]", context);
+  assert.equal(id.textContent, 'a5520d74…');
+  assert.equal(id.dataset.tooltip, 'a5520d74-68e7-460f-801b-ab7ce3c7c218');
+  assert.equal(vm.runInContext("idCell('short-id').children[0].textContent", context), 'short-id');
+  assert.equal(vm.runInContext("paymentLabel('VA_BCA')", context), 'VA BCA');
+  assert.deepEqual(JSON.parse(vm.runInContext(`JSON.stringify(formColumns([{ customFields: [{ key: 'univ', label: 'Asal universitas', value: 'UI' }] }, { customFields: [{ key: 'univ', label: 'x', value: 'ITB' }, { key: 'year', label: 'Angkatan', value: '2020' }] }]))`, context)),
+    [{ key: 'univ', label: 'Asal universitas' }, { key: 'year', label: 'Angkatan' }]);
+});

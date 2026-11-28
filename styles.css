@@ -180,6 +180,19 @@ dialog::backdrop { background: var(--color-scrim); }
 .copy-email { width: 28px; height: 28px; margin-left: var(--space-xs); vertical-align: middle; }
 .copy-email .icon { width: 15px; height: 15px; }
 
+/* Rarely used values: the start of the ID and long form answers, whole on hover or focus */
+.id-short, .clipped { cursor: help; border-radius: 3px; text-decoration: underline dotted var(--color-rule-2); text-underline-offset: 0.25em; }
+.id-short:focus-visible, .clipped:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.clipped { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.phone { font-variant-numeric: tabular-nums; }
+.clipped-head { max-width: 200px; overflow: hidden; text-overflow: ellipsis; cursor: help; }
+
+/* Search highlight */
+#product-options mark { background: var(--color-accent-wash); color: var(--color-accent-deep); border-radius: 2px; font-weight: 500; }
+
+/* Tooltip for controls without visible text */
+.tooltip { position: fixed; top: 0; left: 0; z-index: var(--z-tooltip); max-width: min(360px, calc(100% - 16px)); padding: var(--space-2xs) var(--space-xs); border-radius: var(--radius-input); background: var(--color-graphite); color: var(--color-graphite-ink); font: 500 var(--text-xs)/1.4 var(--font-body); overflow-wrap: break-word; pointer-events: none; box-shadow: var(--shadow-pop); }
+
 /* Status as text, never a filled chip */
 .badge { font: 500 var(--text-sm)/1.2 var(--font-display); white-space: nowrap; }
 .badge-success { color: var(--color-success); }

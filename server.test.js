@@ -71,7 +71,8 @@ test('count and modal share all paid and settled rows, ignoring incorrect totals
   assert.equal(modal.transactions[0].id, 'payment-1');
   assert.equal(modal.transactions[0].amount, 100);
   assert.equal(modal.transactions[1].amount, 300);
-  assert.doesNotMatch(JSON.stringify(modal), /private-phone/);
+  assert.equal(modal.transactions[1].customerPhone, 'private-phone');
+  assert.deepEqual(modal.transactions[1].customFields, []);
   assert.deepEqual(await client.getProductPaidCount('p1'), count);
   assert.deepEqual(await client.getProductTransactions('p1'), modal);
   assert.equal(requests.length, 3); // Reopening reuses exactly the same dataset.
@@ -269,4 +270,48 @@ test('the changes route validates since and forwards it to the client', async (t
   assert.deepEqual(await (await fetch(`${base}/api/changes?since=1700000000000`)).json(), { full: false, changed: ['p1'], checkedAt: 5 });
   assert.deepEqual(seen, [1700000000000]);
   for (const bad of ['', '?since=', '?since=abc', '?since=-1']) assert.equal((await fetch(`${base}/api/changes${bad}`)).status, 400);
+});
+
+test('transactions carry phone, payment method and checkout form answers as plain text', async () => {
+  const client = createMayarClient({ apiKey: 'test-key', requestGapMs: 0, fetchImpl: async (url) => {
+    assert.match(url.searchParams.get('fields'), /paymentMethod/);
+    assert.match(url.searchParams.get('fields'), /customeField/);
+    return json({ hasMore: false, data: [{ id: 't1', status: 'paid', credit: 10, paymentMethod: 'QRIS',
+      customer: { name: 'Buyer', email: 'b@example.com', mobile: '0812' },
+      customeField: [{ key: 'univ', name: 'Asal universitas', value: 'UI' }, { name: 'Angkatan', value: 2020 }, null, { value: 'no key' }] }] });
+  } });
+  const [row] = (await client.getProductTransactions('p1')).transactions;
+  assert.equal(row.customerPhone, '0812');
+  assert.equal(row.paymentMethod, 'QRIS');
+  assert.deepEqual(row.customFields, [{ key: 'univ', label: 'Asal universitas', value: 'UI' }, { key: 'Angkatan', label: 'Angkatan', value: '2020' }]);
+});
+
+test('an expired snapshot is confirmed with one shared feed request instead of a rescan', async () => {
+  const calls = [];
+  let changed = [];
+  const client = createMayarClient({ apiKey: 'test-key', requestGapMs: 0, cacheMs: 0, fetchImpl: async (url) => {
+    calls.push(url.pathname);
+    if (url.pathname === '/hl/v2/transactions') return json({ hasMore: false, data: changed.map((id, i) => ({ id: `n${i}`, status: 'paid', createdAt: Date.now(), paymentLinkId: id })) });
+    return json({ hasMore: false, data: [{ id: 't1', status: 'paid', createdAt: 1 }] });
+  } });
+  await client.getProductPaidCount('p1');
+  await client.getProductPaidCount('p2');
+  assert.deepEqual(calls, ['/hl/v2/products/p1/transactions', '/hl/v2/products/p2/transactions']);
+  calls.length = 0;
+  const confirmed = await client.getProductTransactions('p1');
+  await client.getProductPaidCount('p2');
+  assert.deepEqual(calls, ['/hl/v2/transactions'], 'one feed request confirms both products');
+  assert.equal(confirmed.transactionCount, 1);
+  calls.length = 0;
+  changed = ['p1'];
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const client2 = createMayarClient({ apiKey: 'test-key', requestGapMs: 0, cacheMs: 0, fetchImpl: async (url) => {
+    calls.push(url.pathname);
+    if (url.pathname === '/hl/v2/transactions') return json({ hasMore: false, data: changed.map((id, i) => ({ id: `n${i}`, status: 'paid', createdAt: Date.now(), paymentLinkId: id })) });
+    return json({ hasMore: false, data: [{ id: 't1', status: 'paid', createdAt: 1 }] });
+  } });
+  await client2.getProductPaidCount('p1');
+  calls.length = 0;
+  await client2.getProductPaidCount('p1');
+  assert.deepEqual(calls, ['/hl/v2/transactions', '/hl/v2/products/p1/transactions'], 'a product with a new payment is rescanned');
 });
