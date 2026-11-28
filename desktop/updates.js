@@ -11,13 +11,14 @@ function newer(version, current) {
 }
 
 class DesktopUpdates extends EventEmitter {
-  constructor({ version, packaged, platform = process.platform, updater, macInstaller, fetchImpl = fetch }) {
+  constructor({ version, packaged, platform = process.platform, arch = process.arch, updater, macInstaller, fetchImpl = fetch }) {
     super();
     this.version = version;
     this.packaged = packaged;
     this.platform = platform;
     this.updater = updater;
     this.fetchImpl = fetchImpl;
+    this.arch = arch === 'arm64' ? 'arm64' : 'x64';
     this.macInstaller = platform === 'darwin' ? macInstaller : null;
     this.state = { status: 'idle', version: '', progress: 0, message: packaged ? 'Periksa versi terbaru di GitHub.' : 'Pembaruan tersedia pada aplikasi yang sudah diinstal.', manual: platform !== 'win32' && !this.macInstaller, packaged };
     this.downloadUrl = null;
@@ -53,12 +54,14 @@ class DesktopUpdates extends EventEmitter {
         if (!newer(version,this.version)) return this.update({status:'current',message:'Anda memakai versi terbaru.'});
         const base = `${RELEASES_URL}/download/v${version}/`;
         const published = name => release.assets?.some(item => item.name === name && item.browser_download_url === base + name);
-        const dmg = `Apex-Mayar-Tools-${version}-mac-universal.dmg`;
-        const zip = `Apex-Mayar-Tools-${version}-mac-universal.zip`;
-        this.downloadUrl = published(dmg) ? base + dmg : null;
+        // Prefer the build for this Mac's architecture; older releases only had universal files.
+        const file = ext => [this.arch, 'universal'].map(arch => `Apex-Mayar-Tools-${version}-mac-${arch}.${ext}`).find(published);
+        const dmg = file('dmg');
+        const zip = file('zip');
+        this.downloadUrl = dmg ? base + dmg : null;
         this.macUpdate = null;
         const blocker = this.macInstaller?.blocker() ?? 'unavailable';
-        if (!blocker && published(zip) && published('latest-mac.yml')) {
+        if (!blocker && zip && published('latest-mac.yml')) {
           this.macUpdate = { version, filename: zip, zipUrl: base + zip, manifestUrl: base + 'latest-mac.yml' };
           return this.update({status:'available',version,manual:false,message:`Versi ${version} tersedia. Klik Unduh update.`});
         }

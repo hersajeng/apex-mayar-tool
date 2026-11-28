@@ -5,7 +5,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 (async () => {
-  const executablePath = process.argv[2] || path.join(__dirname, '..', 'dist', 'mac-universal', 'Apex Mayar Tools.app', 'Contents', 'MacOS', 'Apex Mayar Tools');
+  const executablePath = process.argv[2] || path.join(__dirname, '..', 'dist', process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'Apex Mayar Tools.app', 'Contents', 'MacOS', 'Apex Mayar Tools');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'apex-packaged-test-'));
   const desktop = await _electron.launch({ executablePath, args: [`--user-data-dir=${profile}`] });
   try {

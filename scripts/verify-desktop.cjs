@@ -14,7 +14,15 @@ const files = [
 // @electron/asar splits lookup paths on path.sep, so use native separators on Windows.
 const native = name => name.split('/').join(path.sep);
 const archives = process.argv.slice(2);
-if (!archives.length) archives.push('dist/mac-universal/Apex Mayar Tools.app/Contents/Resources/app.asar', 'dist/win-unpacked/resources/app.asar');
+if (!archives.length) {
+  // Every packaged app in dist/: mac-arm64, mac (x64), mac-universal, win-unpacked.
+  for (const dir of fs.existsSync('dist') ? fs.readdirSync('dist') : []) {
+    for (const candidate of [path.join('dist', dir, 'Apex Mayar Tools.app/Contents/Resources/app.asar'), path.join('dist', dir, 'resources/app.asar')]) {
+      if (fs.existsSync(candidate)) archives.push(candidate);
+    }
+  }
+  assert.ok(archives.length, 'No packaged app found in dist/. Build first.');
+}
 for (const archive of archives) {
   assert.ok(fs.existsSync(archive), `Missing archive: ${archive}`);
   for (const entry of asar.listPackage(archive)) {

@@ -16,12 +16,10 @@ jobs:
         include:
           - os: macos-latest
             script: dist:mac
-            artifact: macOS-universal
-            archive: dist/mac-universal/Apex Mayar Tools.app/Contents/Resources/app.asar
+            artifact: macOS
           - os: windows-latest
             script: dist:win
             artifact: Windows-x64
-            archive: dist/win-unpacked/resources/app.asar
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +36,7 @@ jobs:
       - run: npm run ${{ matrix.script }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - run: npm run verify:desktop -- "${{ matrix.archive }}"
+      - run: npm run verify:desktop
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}

@@ -1,7 +1,7 @@
 {
   "name": "apex-mayar-tools",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Launcher desktop untuk web lokal Apex Mayar Tools",
   "author": "Apex",
   "main": "desktop/main.js",
@@ -11,7 +11,7 @@
     "desktop:icons": "node scripts/desktop-icons.js",
     "test:desktop": "node scripts/desktop-smoke.cjs",
     "test:desktop:packaged": "node scripts/desktop-packaged-smoke.cjs",
-    "dist:mac": "electron-builder --mac --universal --publish never",
+    "dist:mac": "electron-builder --mac --publish never",
     "dist:win": "electron-builder --win --x64 --publish never",
     "dist": "npm run dist:mac && npm run dist:win",
     "verify:desktop": "node scripts/verify-desktop.cjs",

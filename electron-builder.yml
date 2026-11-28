@@ -2,6 +2,12 @@ appId: id.apex.mayar-tools.desktop
 productName: Apex Mayar Tools
 artifactName: Apex-Mayar-Tools-${version}-${os}-${arch}.${ext}
 asar: true
+compression: maximum
+# Keep only the Chromium UI languages the app uses (English fallback, Indonesian).
+electronLanguages:
+  - en
+  - en-US
+  - id
 npmRebuild: false
 directories:
   output: dist
@@ -26,13 +32,18 @@ mac:
   category: public.app-category.productivity
   identity: '-'
   icon: desktop/assets/icon.png
+  # One build per architecture halves the download. The universal ZIP is only
+  # for in-app updates from 0.2.0 and 0.2.1, which look for that file name.
   target:
-    - dmg
-    - zip
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64, universal]
   hardenedRuntime: true
   gatekeeperAssess: false
 dmg:
   title: Apex Mayar Tools
+  format: UDBZ
 win:
   icon: desktop/assets/icon.png
   target:

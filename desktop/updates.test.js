@@ -68,6 +68,18 @@ test('macOS in-app update downloads the ZIP, then installs only after a click', 
   assert.equal(failing.state.status,'error');
   assert.doesNotMatch(failing.state.message,/Checksum/);
 });
+test('macOS picks the ZIP and DMG built for its own architecture, falling back to universal', async () => {
+  const base = `${RELEASES_URL}/download/v0.3.0/`;
+  const names = ['arm64','x64','universal'].flatMap(arch => [`Apex-Mayar-Tools-0.3.0-mac-${arch}.zip`,`Apex-Mayar-Tools-0.3.0-mac-${arch}.dmg`]).concat('latest-mac.yml');
+  const macInstaller = { blocker: () => '', download: async () => {}, install: () => {} };
+  for (const [arch, available, expected] of [['arm64', names, 'arm64'], ['x64', names, 'x64'], ['arm64', names.filter(n => !n.includes('arm64')), 'universal']]) {
+    const assets = available.map(name => ({name,browser_download_url:base+name}));
+    const updates = new DesktopUpdates({version:'0.2.0',packaged:true,platform:'darwin',arch,macInstaller,fetchImpl:async()=>response({tag_name:'v0.3.0',assets})});
+    await updates.check();
+    assert.equal(updates.macUpdate.filename,`Apex-Mayar-Tools-0.3.0-mac-${expected}.zip`);
+    assert.equal(updates.installerUrl(),`${base}Apex-Mayar-Tools-0.3.0-mac-${expected}.dmg`);
+  }
+});
 test('Windows update flow requires explicit download and preserves a ready update', async () => {
   const updater = new EventEmitter();
   let checks=0, downloads=0;

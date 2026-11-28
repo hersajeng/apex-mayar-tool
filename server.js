@@ -8,6 +8,7 @@ const PORT = Number(process.env.PORT || 3000);
 const API_ORIGIN = 'https://api.mayar.id';
 const REQUEST_GAP_MS = 1300;
 const PAGE_SIZE = 50;
+const CACHE_MS = 5 * 60 * 1000;
 const ASSETS = new Map([
   ['/', ['text/html', 'index.html']],
   ['/styles.css', ['text/css', 'styles.css']],
@@ -22,6 +23,7 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
   let nextRequestAt = 0;
   let queue = Promise.resolve();
   const detailCache = new Map();
+  const productPageCache = new Map();
   const transactionCache = new Map();
   const pendingTransactions = new Map();
   let snapshotVersion = 0;
@@ -66,7 +68,17 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
     return task;
   }
 
+  // A browser reload within five minutes reuses catalog pages instead of
+  // spending the shared Mayar allowance on them again.
   async function getProducts(page = 1, signal) {
+    const cached = productPageCache.get(page);
+    if (cached && cached.expiresAt > Date.now()) return cached.data;
+    const data = await fetchProductPage(page, signal);
+    productPageCache.set(page, { data, expiresAt: Date.now() + CACHE_MS });
+    return data;
+  }
+
+  async function fetchProductPage(page, signal) {
     const body = await request('/hl/v1/product', { page, pageSize: PAGE_SIZE }, signal);
     if (!Array.isArray(body.data) || typeof body.hasMore !== 'boolean' ||
         (body.page !== undefined && Number(body.page) !== page) ||
@@ -101,7 +113,7 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
       status: product.status || '',
       amount: product.amount ?? null
     };
-    detailCache.set(id, { product: detail, expiresAt: Date.now() + 5 * 60 * 1000 });
+    detailCache.set(id, { product: detail, expiresAt: Date.now() + CACHE_MS });
     return detail;
   }
 
@@ -153,7 +165,7 @@ function createMayarClient({ apiKey, fetchImpl = fetch, requestGapMs = REQUEST_G
       const task = pending;
       task.promise = collectTransactions(id, task.controller.signal).then((data) => {
         task.controller.signal.throwIfAborted();
-        transactionCache.set(id, { data, expiresAt: Date.now() + 5 * 60 * 1000 });
+        transactionCache.set(id, { data, expiresAt: Date.now() + CACHE_MS });
         return data;
       }).finally(() => {
         if (pendingTransactions.get(id) === task) pendingTransactions.delete(id);

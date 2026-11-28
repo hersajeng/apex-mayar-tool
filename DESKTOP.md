@@ -4,9 +4,9 @@ Aplikasi ini menjalankan web Apex Mayar di komputer Anda. Anda hanya perlu insta
 
 ## Instal
 
-**macOS 13 Ventura atau lebih baru (Intel dan Apple Silicon)**
+**macOS 13 Ventura atau lebih baru**
 
-1. Buka file `.dmg` yang dibagikan tim.
+1. Pilih DMG sesuai Mac Anda. Cek di menu Apple → **About This Mac**: jika tertulis **Chip Apple M1/M2/M3/M4**, gunakan `…-mac-arm64.dmg`; jika tertulis **Processor Intel**, gunakan `…-mac-x64.dmg`. Buka file tersebut.
 2. Tarik **Apex Mayar Tools** ke **Applications**.
 3. Buka aplikasinya dari Applications. Setelah tersalin, DMG boleh dikeluarkan/eject.
 

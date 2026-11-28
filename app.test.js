@@ -23,6 +23,7 @@ class Element {
   }
   replaceChildren(...items) { this.children = []; this.append(...items); }
   setAttribute() {}
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); }
   focus() {}
   matches(selector) { const key = { '[data-product-id]': 'productId', '[data-pin-id]': 'pinId', '[data-email]': 'email' }[selector]; return key ? Boolean(this.dataset[key]) : this.tag === selector; }
   closest(selector) { return this.matches(selector) ? this : this.parent?.closest(selector); }
@@ -134,10 +135,56 @@ test('modal, table and copied total agree across pagination and a delayed old co
   assert.equal(byId('more-transactions').hidden, true);
   assert.equal(transactionRequests, 1); // More rows use the same dataset.
   await byId('copy-products').emit('click');
-  assert.equal(copied, '1. Produk A: 65 transaksi lunas');
+  assert.equal(copied, '1. Produk A: 65');
   byId('product-picker').open = true;
   await document.emit('click', { target: byId('product-search') });
   assert.equal(byId('product-picker').open, true);
   await document.emit('click', { target: byId('copy-products') });
   assert.equal(byId('product-picker').open, false);
+});
+
+test('a cached catalog is usable before Mayar answers, then replaced by fresh data', async () => {
+  const elements = new Map([...fs.readFileSync('index.html', 'utf8').matchAll(/id="([^"]+)"/g)]
+    .map((match) => [match[1], new Element()]));
+  const byId = id => elements.get(id);
+  const document = new Element('document');
+  document.body = new Element('body');
+  document.getElementById = byId;
+  document.createElement = tag => new Element(tag);
+  document.createElementNS = (_, tag) => new Element(tag);
+  document.createDocumentFragment = () => new Element('fragment');
+  const storage = new Map([['apex-catalog-cache', JSON.stringify({ version: 1, savedAt: 1, products: [
+    { id: 'p1', name: 'Produk A', status: 'active', createdAt: null, transactionCount: 40 },
+    { id: 'gone', name: 'Produk dihapus', status: 'active', createdAt: null, transactionCount: 3 }
+  ] })]]);
+  const window = new Element('window');
+  window.location = { href: 'http://localhost:3000/' };
+  window.history = { replaceState: (_, __, url) => { window.location.href = String(url); } };
+  window.localStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) };
+  let releaseCatalog, releaseCount, copied;
+  const catalogGate = new Promise(resolve => { releaseCatalog = resolve; });
+  const countGate = new Promise(resolve => { releaseCount = resolve; });
+  const context = vm.createContext({
+    document, window, URL, URLSearchParams, AbortController, Intl, setTimeout: () => 0, clearTimeout: () => {},
+    navigator: { clipboard: { writeText: async text => { copied = text; } } },
+    fetch: async (url) => {
+      const data = url.startsWith('/api/products?page=') ? await catalogGate : url.endsWith('/count') ? await countGate : {};
+      return { ok: true, json: async () => data };
+    }
+  });
+  vm.runInContext(fs.readFileSync('app.js', 'utf8'), context);
+  const countCell = () => byId('products-body').querySelector('[data-product-id]').closest('tr').children[1];
+  // Usable at once: the table, the stored count and copy, with no Mayar answer yet.
+  assert.equal(vm.runInContext("visibleProducts().map(p => p.id).join(',')", context), 'p1,gone');
+  assert.equal(countCell().textContent, '40');
+  assert.match(byId('count-status').textContent, /jumlah tersimpan/);
+  await byId('copy-products').emit('click');
+  assert.equal(copied, '1. Produk A: 40\n2. Produk dihapus: 3');
+  releaseCatalog({ products: [{ id: 'p1', name: 'Produk A', status: 'active', transactionCount: null }], nextPage: null });
+  await until(() => !vm.runInContext("products.has('gone')", context));
+  releaseCount({ transactionCount: 42, version: 1 });
+  await until(() => countCell().textContent === '42');
+  assert.equal(byId('count-status').textContent, '');
+  const saved = JSON.parse(storage.get('apex-catalog-cache'));
+  assert.deepEqual(saved.products.map(p => [p.id, p.transactionCount]), [['p1', 42]]);
 });

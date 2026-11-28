@@ -8,7 +8,8 @@ Unduh installer terbaru dari [GitHub Releases](https://github.com/hersajeng/apex
 
 | Sistem | File | Cara instal |
 | --- | --- | --- |
-| macOS 13+ Intel / Apple Silicon | `Apex-Mayar-Tools-X.Y.Z-mac-universal.dmg` | Buka DMG, tarik **Apex Mayar Tools** ke **Applications**, lalu buka dari Applications. |
+| macOS 13+ Apple Silicon (M1 dan lebih baru) | `Apex-Mayar-Tools-X.Y.Z-mac-arm64.dmg` | Buka DMG, tarik **Apex Mayar Tools** ke **Applications**, lalu buka dari Applications. |
+| macOS 13+ Intel | `Apex-Mayar-Tools-X.Y.Z-mac-x64.dmg` | Buka DMG, tarik **Apex Mayar Tools** ke **Applications**, lalu buka dari Applications. |
 | Windows 64-bit (x64) | `Apex-Mayar-Tools-X.Y.Z-win-x64.exe` | Jalankan installer, pilih lokasi instalasi, lalu buka dari Start Menu atau shortcut desktop. |
 
 Tim tidak perlu memasang Node.js, mengunduh source code, atau membuat `.env`. Bagikan file installer yang sesuai dan [panduan tim](DESKTOP.md). Internet tetap diperlukan untuk mengambil data Mayar.
@@ -36,7 +37,7 @@ npm ci
 npm run desktop        # jalankan launcher selama development
 npm test               # pengujian server, Telegram, settings, lifecycle desktop
 npm run test:desktop   # uji GUI Electron; butuh desktop session, memakai key dummy/profil sementara
-npm run dist:mac       # jalankan di macOS; DMG + ZIP universal Intel/Apple Silicon
+npm run dist:mac       # jalankan di macOS; DMG + ZIP per arsitektur (arm64, x64) dan ZIP universal untuk update
 npm run dist:win       # installer NSIS Windows x64; bisa cross-build dari macOS
 npm run verify:desktop # pastikan kedua paket memuat persis file runtime yang diizinkan
 npm run test:desktop:packaged # boot aplikasi macOS hasil packaging; tidak mengubah pengaturan
@@ -60,7 +61,7 @@ Restart the server after changing source files. Run `npm test` for the integrati
 
 The HTML loads immediately. The browser requests the v1 product list, 50 products per page, and shows each page as it arrives. It automatically continues through the catalog, with a clear incomplete state and retry button if a page fails. “Hanya produk published” is enabled by default; it includes Mayar products with status `active` (and `published` if returned). The product picker supports multiple choices and searches the loaded catalog. Click outside the dropdown or press Escape to close it; clicks inside keep it open for more selections. An empty choice means all products. The URL keeps the filters as `published=1` or `published=0` and one `product=ID` parameter per selected product. There is no date filter or monetary total in the product table.
 
-“Salin tabel” copies the products currently visible after both filters, in table order, as numbered text such as `1. Produk A: 2 transaksi lunas`. Counts still loading or failing are copied with their visible status instead of a false zero. The copy confirmation reports how many counts remain unfinished.
+“Salin tabel” copies the products currently visible after both filters, in table order, as numbered text such as `1. Produk A: 2`. A count still being refreshed is copied from the last saved value; a count with no saved value is copied with its visible status instead of a false zero. The copy confirmation reports how many counts are still refreshing.
 
 The server reduces each catalog product to ID, name, and status. No individual customer or transaction records from the catalog are forwarded to the browser. Mayar's documented v1 and v2 product list parameters do not include `status`. A live check on production v1 showed `status=active` returned exactly the same IDs and mixed statuses as an unfiltered request; a v2 request with the same parameter also returned closed and deleted products. The app therefore filters the catalog locally.
 
@@ -68,7 +69,7 @@ The server reduces each catalog product to ID, name, and status. No individual c
 
 Opening a modal requests product metadata and the same complete cached transaction dataset used for the count. The modal's total, table count, and copied count agree. The modal initially renders 50 rows and labels them as “50 dari N”; “Tampilkan berikutnya” renders more of that dataset without another API request. A refreshed dataset updates both totals together, and delayed count responses cannot overwrite modal results. Count and modal requests share an in-flight scan; cancelling one does not cancel another active consumer. Closing a modal cancels work no longer needed by any consumer. Catalog loading pauses between pages and count loading pauses between products while the modal is open.
 
-All Mayar requests, including retries and hourly notifications, use one shared server queue with at least 1.3 seconds between starts. On HTTP 429, the queue waits for `Retry-After` and retries at most twice. Each upstream request times out after 20 seconds. Initial counts for large products take longer because every transaction page must be checked; cached details reuse those results. Product data is cached only in memory; notification delivery progress is saved locally as described below.
+All Mayar requests, including retries and hourly notifications, use one shared server queue with at least 1.3 seconds between starts. On HTTP 429, the queue waits for `Retry-After` and retries at most twice. Each upstream request times out after 20 seconds. Initial counts for large products take longer because every transaction page must be checked; cached details reuse those results. The server keeps catalog pages, product details and transaction datasets in memory for five minutes, so a browser reload does not spend the Mayar allowance again. The browser saves the last catalog and counts (IDs, names, status, creation dates and counts only, no transactions or customer data) in `localStorage`. On the next visit the table, search, sorting and copy work at once from that snapshot, with “Menampilkan jumlah tersimpan” shown while each count is refreshed. Products missing from the fresh catalog are removed. Notification delivery progress is saved locally as described below.
 
 ## Hourly Telegram notifications
 
@@ -192,10 +193,10 @@ Untuk rilis berikutnya:
 1. Jalankan `npm version patch --no-git-tag-version` (atau `minor` sesuai perubahan).
 2. Uji, commit, lalu push perubahan ke `main`.
 3. Buat tag `vX.Y.Z` yang cocok dengan `package.json`, lalu push tag tersebut.
-4. Workflow **Desktop installers** membangun macOS universal dan Windows x64, memeriksa isi paket, lalu menerbitkan installer, blockmap, dan `latest*.yml` bersama-sama ke GitHub Releases setelah kedua build berhasil.
+4. Workflow **Desktop installers** membangun macOS (arm64, x64, dan ZIP universal) dan Windows x64, memeriksa isi paket, lalu menerbitkan installer, blockmap, dan `latest*.yml` bersama-sama ke GitHub Releases setelah kedua build berhasil.
 
 Workflow manual hanya membuat Actions artifacts, bukan rilis publik. Jangan mengunggah installer ke riwayat Git. Token rilis memakai `github.token` otomatis dengan izin tulis hanya pada job rilis; tidak ada token yang disimpan dalam aplikasi atau source. Repo rilis ini publik agar pengguna bisa memeriksa dan mengunduh tanpa token pribadi.
 
-macOS memakai updater sendiri (`desktop/mac-installer.js`) karena Squirrel.Mac di `electron-updater` memerlukan Developer ID. Setelah pengguna klik **Unduh update**, aplikasi mengunduh ZIP universal dari rilis, memeriksa ukuran dan SHA-512 terhadap `latest-mac.yml`, mengekstrak dengan `ditto`, lalu memeriksa bundle ID, versi, dan `codesign --verify`. Setelah klik **Pasang & restart**, aplikasi keluar dan helper kecil menukar bundle di Applications (dengan rollback jika gagal), lalu membuka versi baru. Jika aplikasi dijalankan dari DMG, dari App Translocation, atau folder aplikasinya tidak dapat ditulis, launcher kembali ke tombol **Unduh installer** (DMG). Karena itu setiap rilis harus menyertakan ZIP, DMG, dan `latest-mac.yml`. Windows menggunakan `electron-updater` dan installer NSIS dengan unduhan/pemasangan atas klik pengguna. Sertifikat penerbit Windows belum dikonfigurasi, sehingga SmartScreen dapat tetap tampil. Paket versi 0.1.0 harus diperbarui sekali lewat installer untuk mendapatkan fitur update.
+macOS memakai updater sendiri (`desktop/mac-installer.js`) karena Squirrel.Mac di `electron-updater` memerlukan Developer ID. Setelah pengguna klik **Unduh update**, aplikasi mengunduh ZIP untuk arsitektur Mac tersebut (arm64 atau x64; ZIP universal jika rilis tidak memilikinya) dari rilis, memeriksa ukuran dan SHA-512 terhadap `latest-mac.yml`, mengekstrak dengan `ditto`, lalu memeriksa bundle ID, versi, dan `codesign --verify`. Setelah klik **Pasang & restart**, aplikasi keluar dan helper kecil menukar bundle di Applications (dengan rollback jika gagal), lalu membuka versi baru. Jika aplikasi dijalankan dari DMG, dari App Translocation, atau folder aplikasinya tidak dapat ditulis, launcher kembali ke tombol **Unduh installer** (DMG). Karena itu setiap rilis harus menyertakan ZIP, DMG, dan `latest-mac.yml`. Versi 0.2.0 dan 0.2.1 hanya mencari ZIP universal, sehingga rilis tetap menyertakan `-mac-universal.zip` sampai semua pengguna sudah di 0.2.2 atau lebih baru. Windows menggunakan `electron-updater` dan installer NSIS dengan unduhan/pemasangan atas klik pengguna. Sertifikat penerbit Windows belum dikonfigurasi, sehingga SmartScreen dapat tetap tampil. Paket versi 0.1.0 harus diperbarui sekali lewat installer untuk mendapatkan fitur update.
 
 `.env*`, `.data`, settings pengguna, sertifikat, log, `node_modules`, dan `dist` tidak boleh masuk Git. Periksa daftar file staged dan lakukan pemeriksaan secret sebelum setiap push. Pengguna memasukkan API key sendiri di launcher; jangan menyertakan key dalam installer.

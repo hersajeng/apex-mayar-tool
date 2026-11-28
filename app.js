@@ -16,24 +16,38 @@ try {
 } catch { /* Storage may be unavailable; pins still work for this session. */ }
 
 const catalogSeen = new Set();
+// The last catalog and counts this browser saw, so the table is usable at once
+// while fresh data loads. Only IDs, names, status, dates and counts are stored;
+// no transaction or customer data.
+const CATALOG_CACHE = 'apex-catalog-cache';
+function restoreSnapshot(item) {
+  if (!item || typeof item.id !== 'string' || !item.id || typeof item.name !== 'string' || typeof item.status !== 'string') return;
+  products.set(item.id, { id: item.id, name: item.name, status: item.status,
+    createdAt: typeof item.createdAt === 'string' || typeof item.createdAt === 'number' ? item.createdAt : null,
+    transactionCount: Number.isSafeInteger(item.transactionCount) && item.transactionCount >= 0 ? item.transactionCount : null,
+    countState: 'pending', cached: true });
+}
 try {
-  const cached = JSON.parse(window.localStorage.getItem('apex-pinned-snapshots') || '[]');
-  if (Array.isArray(cached)) for (const item of cached) {
-    if (!item || !pinned.has(item.id) || typeof item.name !== 'string' || typeof item.status !== 'string') continue;
-    products.set(item.id, { id: item.id, name: item.name, status: item.status,
-      createdAt: typeof item.createdAt === 'string' || typeof item.createdAt === 'number' ? item.createdAt : null,
-      transactionCount: Number.isSafeInteger(item.transactionCount) && item.transactionCount >= 0 ? item.transactionCount : null,
-      countState: 'pending', cached: true });
+  const cached = JSON.parse(window.localStorage.getItem(CATALOG_CACHE) || 'null');
+  if (cached?.version === 1 && Array.isArray(cached.products)) for (const item of cached.products) restoreSnapshot(item);
+  else {
+    // Older versions kept snapshots of pinned products only.
+    const pinnedOnly = JSON.parse(window.localStorage.getItem('apex-pinned-snapshots') || '[]');
+    if (Array.isArray(pinnedOnly)) for (const item of pinnedOnly) if (pinned.has(item?.id)) restoreSnapshot(item);
   }
-} catch { /* Ignore damaged snapshots without discarding the pin IDs. */ }
+} catch { /* Ignore a damaged cache; the catalog loads from Mayar as usual. */ }
+function saveCatalog() {
+  try {
+    const snapshot = [...products.values()].map(product => ({
+      id: product.id, name: product.name, status: product.status, createdAt: product.createdAt ?? null,
+      transactionCount: Number.isSafeInteger(product.transactionCount) ? product.transactionCount : null
+    }));
+    window.localStorage.setItem(CATALOG_CACHE, JSON.stringify({ version: 1, savedAt: Date.now(), products: snapshot }));
+  } catch { /* Storage may be full or unavailable; the cache is only a speed-up. */ }
+}
 function savePins(notify = false) {
   try {
     window.localStorage.setItem('apex-pinned-products', JSON.stringify([...pinned]));
-    const snapshots = [...pinned].map(id => products.get(id)).filter(Boolean).map(product => ({
-      id: product.id, name: product.name, status: product.status, createdAt: product.createdAt ?? null,
-      transactionCount: product.transactionCount ?? null
-    }));
-    window.localStorage.setItem('apex-pinned-snapshots', JSON.stringify(snapshots));
   } catch {
     if (notify) showToast('Pin hanya tersimpan untuk sesi ini. Penyimpanan browser tidak tersedia.', true);
   }
@@ -311,7 +325,9 @@ function filterPicker() {
 function renderCountStatus() {
   const visible = visibleProducts();
   const failed = visible.filter((product) => product.countState === 'error').length;
-  byId('count-status').textContent = failed ? `${failed} jumlah transaksi gagal dimuat.` : '';
+  const refreshing = visible.filter((product) => product.countState !== 'done' && product.countState !== 'error' && Number.isSafeInteger(product.transactionCount)).length;
+  byId('count-status').textContent = failed ? `${failed} jumlah transaksi gagal dimuat.`
+    : refreshing ? `Menampilkan jumlah tersimpan. Memperbarui ${refreshing} produk…` : '';
   byId('retry-counts').hidden = failed === 0;
 
 }
@@ -380,6 +396,7 @@ async function loadProducts() {
           if (product.cached && !catalogSeen.has(id)) { products.delete(id); pinned.delete(id); }
         }
       }
+      saveCatalog();
       savePins();
       renderPicker();
       renderProducts();
@@ -509,7 +526,7 @@ function updateProductCount(id, count) {
   product.transactionCount = count;
   product.countRevision = (product.countRevision || 0) + 1;
   product.countState = 'done';
-  if (pinned.has(id)) savePins();
+  saveCatalog();
   updateCountCell(id);
   if (activeDetail?.id === id) byId('transaction-total').textContent = `${count} transaksi lunas`;
   renderCountStatus();
@@ -608,13 +625,13 @@ byId('copy-products').addEventListener('click', async () => {
   if (!visible.length) return;
   const lines = visible.map((product, index) => {
     const name = product.name.replace(/\s+/g, ' ').trim();
-    const count = countLabel(product);
-    return `${index + 1}. ${name}: ${product.countState === 'done' ? `${count} transaksi lunas` : count}`;
+    const stored = product.countState !== 'done' && Number.isSafeInteger(product.transactionCount);
+    return `${index + 1}. ${name}: ${stored ? product.transactionCount : countLabel(product)}`;
   });
   try {
     await navigator.clipboard.writeText(lines.join('\n'));
     const unfinished = visible.filter((product) => product.countState !== 'done').length;
-    showToast(`${visible.length} produk disalin${unfinished ? ` · ${unfinished} jumlah belum tersedia` : ''}`);
+    showToast(`${visible.length} produk disalin${unfinished ? ` · ${unfinished} jumlah masih diperbarui` : ''}`);
   } catch {
     showToast('Tidak dapat menyalin. Periksa izin clipboard browser.', true);
   }

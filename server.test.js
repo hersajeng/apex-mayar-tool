@@ -30,6 +30,8 @@ test('catalog makes one v1 request and does not trust its transactions array as 
     { id: 'p3', name: 'Missing field', status: '', createdAt: null, transactionCount: null }
   ], nextPage: 3 });
   assert.doesNotMatch(JSON.stringify(page), /private@example.com/);
+  assert.deepEqual(await client.getProducts(2), page);
+  assert.equal(requests.length, 1, 'a reload within the cache window does not call Mayar again');
 });
 
 test('count and modal share all paid and settled rows, ignoring incorrect totals and duplicate payments', async () => {
@@ -169,7 +171,7 @@ test('aborted queued requests never call Mayar and do not block later requests',
   controller.abort();
   release();
   await Promise.all([first, rejected]);
-  await client.getProducts();
+  await client.getProducts(2);
   assert.equal(calls, 2);
 });
 
