@@ -9,15 +9,17 @@ const files = [
   'desktop/renderer.js', 'desktop/service.js', 'desktop/settings.js', 'desktop/updates.js', 'desktop/mac-installer.js',
   'desktop/assets/icon.png', 'desktop/assets/trayTemplate.png', 'desktop/assets/trayTemplate@2x.png'
 ];
+// @electron/asar splits lookup paths on path.sep, so use native separators on Windows.
+const native = name => name.split('/').join(path.sep);
 const archives = process.argv.slice(2);
 if (!archives.length) archives.push('dist/mac-universal/Apex Mayar Tools.app/Contents/Resources/app.asar', 'dist/win-unpacked/resources/app.asar');
 for (const archive of archives) {
   assert.ok(fs.existsSync(archive), `Missing archive: ${archive}`);
   for (const entry of asar.listPackage(archive)) {
     const name = entry.slice(1).replaceAll('\\', '/');
-    if (!asar.statFile(archive, name).files) assert.ok([...files, 'package.json'].includes(name) || name.startsWith('node_modules/'), `Unexpected packaged file: ${name}`);
+    if (!asar.statFile(archive, native(name)).files) assert.ok([...files, 'package.json'].includes(name) || name.startsWith('node_modules/'), `Unexpected packaged file: ${name}`);
   }
-  for (const file of files) assert.deepEqual(asar.extractFile(archive, file), fs.readFileSync(path.join(root, file)), `Stale or missing packaged file: ${file}`);
+  for (const file of files) assert.deepEqual(asar.extractFile(archive, native(file)), fs.readFileSync(path.join(root, file)), `Stale or missing packaged file: ${file}`);
   const manifest = JSON.parse(asar.extractFile(archive, 'package.json').toString());
   assert.equal(manifest.main, 'desktop/main.js');
   assert.equal(manifest.version, require('../package.json').version);
