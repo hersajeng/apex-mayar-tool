@@ -39,7 +39,7 @@ Tidak yakin jenis Mac Anda? Buka menu Apple → **About This Mac**, lalu lihat b
 
 - **macOS 13 atau lebih baru:** buka DMG, tarik **Apex Mayar Tools** ke **Applications**, lalu buka dari Applications.
 - **Windows:** jalankan installer, ikuti langkahnya, lalu buka dari Start Menu atau shortcut desktop.
-- **Chromebook:** lihat [panduan Chromebook](DESKTOP.md#chromebook). Ringkasnya: aktifkan Linux di Settings, klik dua kali file `.deb` di Files, pilih **Install with Linux**, lalu buka **Apex Mayar Tools** dari Launcher.
+- **Chromebook:** lihat [panduan Chromebook](DESKTOP.md#chromebook). Ringkasnya: aktifkan Linux di Settings, pindahkan file `.deb` ke **Linux files**, jalankan `sudo apt install ./nama-file.deb` di Terminal, lalu buka **Apex Mayar Tools** dari Launcher. Klik dua kali file `.deb` tidak lagi didukung di ChromeOS versi baru.
 
 Aplikasi ini belum ditandatangani sertifikat Apple atau Microsoft, jadi saat pertama dibuka sistem akan memberi peringatan:
 
@@ -62,7 +62,7 @@ Untuk mengganti API key atau port: **Stop** → ubah → **Simpan pengaturan** �
 
 Klik **Cek update** di launcher. Jika ada versi baru, klik **Unduh update**, tunggu selesai, lalu **Pasang & restart**. API key dan port tidak hilang.
 
-Di macOS, pembaruan otomatis hanya bekerja jika aplikasi dibuka dari folder **Applications**. Di Chromebook dan Linux, **Cek update** membuka unduhan file `.deb` versi baru; pasang file itu dari Files seperti saat pertama kali.
+Di macOS, pembaruan otomatis hanya bekerja jika aplikasi dibuka dari folder **Applications**. Di Chromebook dan Linux, **Cek update** membuka unduhan file `.deb` versi baru; pasang file itu lewat Terminal seperti saat pertama kali.
 
 ---
 

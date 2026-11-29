@@ -20,16 +20,26 @@ Aplikasi ini menjalankan web Apex Mayar di komputer Anda. Anda hanya perlu insta
 
 Aplikasi berjalan di lingkungan Linux bawaan ChromeOS. Chromebook sekolah atau kantor yang dikelola admin mungkin menonaktifkan Linux; hubungi admin IT jika menu di langkah 1 tidak ada.
 
+ChromeOS versi baru tidak lagi memasang file `.deb` lewat klik dua kali (muncul pesan "Debian package installs are no longer supported"). Pasang lewat Terminal:
+
 1. Buka **Settings → About ChromeOS → Developers → Linux development environment**, klik **Set up**, lalu ikuti langkahnya (sekali saja, perlu beberapa menit).
-2. Pilih file sesuai Chromebook Anda: `…-linux-amd64.deb` untuk prosesor Intel/AMD, `…-linux-arm64.deb` untuk prosesor ARM (MediaTek, Snapdragon). Jika ragu, buka `chrome://system` dan cari **cpu_info**, atau coba `amd64` dulu; jika tidak cocok, pemasangan gagal dengan pesan error dan Anda bisa mencoba file yang lain.
-3. Buka **Files**, klik dua kali file `.deb`, lalu pilih **Install with Linux**.
-4. Buka **Apex Mayar Tools** dari Launcher (folder **Linux apps**), lalu isi API key dan Start seperti biasa. Web terbuka di Chrome.
+2. Buka **Terminal** dari Launcher (folder **Linux apps**), lalu jalankan `dpkg --print-architecture`. Hasilnya `amd64` atau `arm64`.
+3. Unduh file yang cocok dengan hasil itu: `…-linux-amd64.deb` atau `…-linux-arm64.deb`.
+4. Buka **Files**, lalu pindahkan file `.deb` dari **Downloads** ke **Linux files** (seret, atau klik kanan → Cut, lalu Paste di Linux files).
+5. Di Terminal, jalankan perintah berikut. Ganti versi dan arsitektur sesuai nama file Anda:
+
+   ```sh
+   sudo apt install ./Apex-Mayar-Tools-0.3.1-linux-amd64.deb
+   ```
+
+   Ketik `Y` lalu Enter jika diminta. Pesan `Download is performed unsandboxed as root` boleh diabaikan.
+6. Buka **Apex Mayar Tools** dari Launcher (folder **Linux apps**), lalu isi API key dan Start seperti biasa. Web terbuka di Chrome.
 
 Bedanya dengan macOS dan Windows:
 
 - Tidak ada ikon di system tray. **Menutup jendela launcher menghentikan server dan keluar dari aplikasi**, jadi biarkan jendela terbuka (boleh diminimalkan) selama web dipakai.
 - Linux di Chromebook tidak punya keyring, sehingga API key disimpan dengan perlindungan dasar di akun Linux tersebut. Jangan pinjamkan akun Chromebook ini.
-- **Cek update** membuka unduhan `.deb` versi baru. Pasang file itu dari Files seperti langkah 3; pengaturan tetap tersimpan.
+- **Cek update** membuka unduhan `.deb` versi baru. Pasang file itu seperti langkah 4 dan 5; pengaturan tetap tersimpan.
 
 Build internal ini belum memiliki sertifikat penerbit terverifikasi. Jika macOS menolak membuka aplikasi, setelah mencoba membukanya pilih **System Settings → Privacy & Security → Open Anyway**, hanya setelah memastikan file berasal dari tim Anda. Jika Windows SmartScreen menampilkan peringatan, pilih **More info → Run anyway** untuk file internal yang telah Anda verifikasi. Kebijakan perangkat kantor dapat menonaktifkan pilihan ini; hubungi admin IT. Jangan menonaktifkan proteksi sistem secara global.
 

@@ -59,7 +59,7 @@ class DesktopUpdates extends EventEmitter {
           const deb = `Apex-Mayar-Tools-${version}-linux-${this.arch === 'arm64' ? 'arm64' : 'amd64'}.deb`;
           this.downloadUrl = published(deb) ? base + deb : null;
           if (!this.downloadUrl) return this.update({status:'empty',message:'Installer Linux versi terbaru belum tersedia. Coba lagi nanti.'});
-          return this.update({status:'available',version,manual:true,message:`Versi ${version} tersedia. Unduh file .deb, lalu buka dari aplikasi Files untuk memasang.`});
+          return this.update({status:'available',version,manual:true,message:`Versi ${version} tersedia. Unduh file .deb, pindahkan ke Linux files, lalu pasang dengan sudo apt install di Terminal.`});
         }
         // Prefer the build for this Mac's architecture; older releases only had universal files.
         const file = ext => [this.arch, 'universal'].map(arch => `Apex-Mayar-Tools-${version}-mac-${arch}.${ext}`).find(published);
